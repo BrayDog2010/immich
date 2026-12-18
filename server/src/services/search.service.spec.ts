@@ -2,7 +2,7 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { beforeEach, vitest } from 'vitest';
 import { mapAsset } from 'src/dtos/asset-response.dto.js';
 import { SearchSuggestionType } from 'src/dtos/search.dto.js';
-import { AssetOrder, AssetVisibility, SearchOrderField } from 'src/enum.js';
+import { AssetOrder, AssetVisibility, SearchOrderField, SystemMetadataKey } from 'src/enum.js';
 import { SearchService } from 'src/services/search.service.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
@@ -361,6 +361,58 @@ describe(SearchService.name, () => {
         sut.searchMetadata(auth, { size: 250, filter: { or: [{ albumIds: { any: [albumId] } }] } }),
       ).resolves.toBeDefined();
       expect(mocks.search.searchMetadataV3).toHaveBeenCalled();
+    });
+  });
+
+  describe('family library', () => {
+    const family = { userId: newUuid(), libraryId: newUuid() };
+
+    beforeEach(() => {
+      mocks.systemMetadata.get.mockImplementation((key: SystemMetadataKey) =>
+        Promise.resolve(key === SystemMetadataKey.FamilyLibrary ? family : {}),
+      );
+      mocks.search.searchMetadata.mockResolvedValue({ hasNextPage: false, items: [] });
+    });
+
+    it('should only search the family photos when the Family library is given', async () => {
+      mocks.access.timeline.checkFamilyAccess.mockResolvedValue(new Set([family.userId]));
+
+      await sut.searchMetadata(authStub.user1, { size: 250, libraryId: family.libraryId });
+
+      expect(mocks.search.searchMetadata).toHaveBeenCalledWith(
+        { page: 1, size: 250 },
+        expect.objectContaining({ userIds: [family.userId], libraryId: family.libraryId }),
+      );
+    });
+
+    it('should require access to the family photos', async () => {
+      await expect(
+        sut.searchMetadata(authStub.user1, { size: 250, libraryId: family.libraryId }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(mocks.search.searchMetadata).not.toHaveBeenCalled();
+    });
+
+    it('should search your own photos for any other library', async () => {
+      await sut.searchMetadata(authStub.user1, { size: 250, libraryId: newUuid() });
+
+      expect(mocks.search.searchMetadata).toHaveBeenCalledWith(
+        { page: 1, size: 250 },
+        expect.objectContaining({ userIds: [authStub.user1.user.id] }),
+      );
+    });
+
+    it('should only search the family photos with smart search', async () => {
+      mocks.access.timeline.checkFamilyAccess.mockResolvedValue(new Set([family.userId]));
+      mocks.search.searchSmart.mockResolvedValue({ hasNextPage: false, items: [] });
+      mocks.machineLearning.encodeText.mockResolvedValue('[1, 2, 3]');
+
+      await sut.searchSmart(authStub.user1, { size: 100, query: 'beach', libraryId: family.libraryId });
+
+      expect(mocks.search.searchSmart).toHaveBeenCalledWith(
+        { page: 1, size: 100 },
+        expect.objectContaining({ userIds: [family.userId], libraryId: family.libraryId }),
+      );
     });
   });
 

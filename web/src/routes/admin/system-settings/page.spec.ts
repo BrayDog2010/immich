@@ -421,20 +421,38 @@ describe('apprise notification settings', () => {
 });
 
 describe('family settings', () => {
-  test('blocks a person from the family folder', async ({ data, router, render, settle, api, app }) => {
+  test('does not sync a person until they are unchecked', async ({ data, router, render, settle, api, app }) => {
     const dad = factory.user({ name: 'Dad', email: 'dad@example.com', isAdmin: false });
     data.addUsers(dad);
     await router.goto(Route.systemSettings());
     await render(Page, load);
     await app.admin.settings.open('admin.family_settings');
 
+    await expect.element(page.getByLabelText('Dad (dad@example.com)')).toBeChecked();
     await page.getByLabelText('Dad (dad@example.com)').click();
+    await expect.element(page.getByLabelText('Dad (dad@example.com)')).not.toBeChecked();
     await page.getByRole('button', { name: 'save' }).click();
     await settle();
 
     expect(api.updateAdminConfig).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: expect.objectContaining({ family: expect.objectContaining({ excludedUserIds: [dad.id] }) }),
+        body: expect.objectContaining({ family: expect.objectContaining({ syncedUserIds: [dad.id] }) }),
+      }),
+    );
+  });
+
+  test('turns on the storage template for the family folder', async ({ router, render, settle, api, app }) => {
+    await router.goto(Route.systemSettings());
+    await render(Page, load);
+    await app.admin.settings.open('admin.family_settings');
+
+    await page.getByRole('switch', { name: 'family_use_storage_template' }).click();
+    await page.getByRole('button', { name: 'save' }).click();
+    await settle();
+
+    expect(api.updateAdminConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({ family: expect.objectContaining({ useStorageTemplate: true }) }),
       }),
     );
   });
@@ -464,7 +482,7 @@ describe('family settings', () => {
     await render(Page, load);
     await app.admin.settings.open('admin.family_settings');
 
-    await expect.element(page.getByLabelText('family_blocked_people')).not.toBeInTheDocument();
+    await expect.element(page.getByText('family_people_not_to_sync', { exact: true })).toBeVisible();
     await expect.element(page.getByLabelText('Family (family@immich.invalid)')).not.toBeInTheDocument();
   });
 

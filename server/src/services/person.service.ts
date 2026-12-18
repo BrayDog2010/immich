@@ -707,16 +707,18 @@ export class PersonService extends BaseService {
       }
 
       if (personGroupId) {
-        const person = await this.personRepository.getByGroupId({ ownerId, personGroupId });
-        if (person) {
-          this.logger.debug(`Face ${id} matched person ${person.personGroupId}`);
-        } else {
-          await this.personRepository.create({ ownerId, faceAssetId: face.id, personGroupId });
-          this.logger.log(`Created person for face ${id} in group ${personGroupId}`);
-          await this.jobRepository.queue({
-            name: JobName.PersonGenerateThumbnail,
-            data: { ownerId, personGroupId },
-          });
+        for (const personOwnerId of await this.getPersonOwnerIds(ownerId)) {
+          const person = await this.personRepository.getByGroupId({ ownerId: personOwnerId, personGroupId });
+          if (person) {
+            this.logger.debug(`Face ${id} matched person ${person.personGroupId}`);
+          } else {
+            await this.personRepository.create({ ownerId: personOwnerId, faceAssetId: face.id, personGroupId });
+            this.logger.log(`Created person for face ${id} in group ${personGroupId}`);
+            await this.jobRepository.queue({
+              name: JobName.PersonGenerateThumbnail,
+              data: { ownerId: personOwnerId, personGroupId },
+            });
+          }
         }
 
         this.logger.debug(`Assigning face ${id} to person group ${personGroupId}`);
@@ -725,6 +727,16 @@ export class PersonService extends BaseService {
 
       return JobStatus.Success;
     });
+  }
+
+  private async getPersonOwnerIds(ownerId: string) {
+    const family = await this.systemMetadataRepository.get(SystemMetadataKey.FamilyLibrary);
+    if (family?.userId !== ownerId) {
+      return [ownerId];
+    }
+
+    const adminIds = await this.userRepository.getAdminIds();
+    return [ownerId, ...adminIds.filter((adminId) => adminId !== ownerId)];
   }
 
   @OnJob({ name: JobName.PersonFileMigration, queue: QueueName.Migration })

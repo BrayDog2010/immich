@@ -24,6 +24,10 @@ class SearchManager {
     this.#filter = this.#fromQuery(query);
   }
 
+  setLibrary(libraryId: string | undefined) {
+    this.#filter.libraryId = libraryId;
+  }
+
   setQueryType(queryType: SearchFilter['queryType']) {
     this.#filter.queryType = queryType;
     localStorage.setItem(QUERY_TYPE_STORAGE_KEY, queryType);
@@ -95,6 +99,7 @@ class SearchManager {
             ? MediaType.Video
             : MediaType.All,
       rating: searchQuery.rating,
+      libraryId: searchQuery.libraryId ?? undefined,
     };
   }
 
@@ -134,6 +139,7 @@ class SearchManager {
       tagIds: this.filter.tagIds === null ? null : this.filter.tagIds.size > 0 ? [...this.filter.tagIds] : undefined,
       type,
       rating: this.filter.rating,
+      libraryId: this.filter.libraryId,
     };
   }
 

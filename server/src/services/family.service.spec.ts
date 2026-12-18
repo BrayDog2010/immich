@@ -2,6 +2,7 @@ import { StorageCore } from 'src/cores/storage.core.js';
 import { defaults, type SystemConfig } from 'src/dtos/config.dto.js';
 import {
   AssetFileType,
+  AssetType,
   AssetVisibility,
   ChecksumAlgorithm,
   FamilyRenameStyle,
@@ -17,7 +18,12 @@ import { ServiceMocks, makeStream, newTestService } from 'test/utils.js';
 
 const mom = { id: factory.uuid(), name: 'Mom', email: 'mom@example.com' };
 const dad = { id: factory.uuid(), name: 'Dad Smith', email: 'dad@example.com' };
-const familyAccount = { id: factory.uuid(), name: 'Family', email: 'family@immich.invalid' };
+const familyAccount = {
+  id: factory.uuid(),
+  name: 'Family',
+  email: 'family@immich.invalid',
+  clusterGroupId: factory.uuid(),
+};
 const familyLibraryId = factory.uuid();
 const copiedAt = new Date('2024-06-01T08:00:00.000Z');
 
@@ -26,11 +32,16 @@ const takenAt = (time: string) => new Date(`2024-05-17T${time}:00.000Z`);
 type FamilyAssetRow = {
   id: string;
   ownerId: string;
+  type: AssetType;
   checksum: Buffer;
   originalPath: string;
   originalFileName: string;
+  fileCreatedAt: Date;
   localDateTime: Date;
   fileModifiedAt: Date;
+  make: string | null;
+  model: string | null;
+  lensModel: string | null;
   motionId: string | null;
   motionChecksum: Buffer | null;
   motionOriginalPath: string | null;
@@ -41,11 +52,16 @@ type FamilyAssetRow = {
 const makeAsset = (overrides: Partial<FamilyAssetRow> = {}): FamilyAssetRow => ({
   id: factory.uuid(),
   ownerId: mom.id,
+  type: AssetType.Image,
   checksum: Buffer.from('photo-1'),
   originalPath: '/data/library/mom/IMG_0001.JPG',
   originalFileName: 'IMG_0001.JPG',
+  fileCreatedAt: new Date('2024-05-17T12:00:00.000Z'),
   localDateTime: new Date('2024-05-17T10:00:00.000Z'),
   fileModifiedAt: new Date('2024-05-17T10:00:00.000Z'),
+  make: null,
+  model: null,
+  lensModel: null,
   motionId: null,
   motionChecksum: null,
   motionOriginalPath: null,
@@ -67,22 +83,46 @@ const makeLivePhoto = (overrides: Partial<FamilyAssetRow> = {}) =>
     ...overrides,
   });
 
+const makeLibraryAsset = (overrides: Record<string, unknown> = {}) => ({
+  id: factory.uuid(),
+  ownerId: familyAccount.id,
+  type: AssetType.Image,
+  originalPath: '/family/2004/2004_04_09/IMG_3712.JPG',
+  originalFileName: 'IMG_3712.JPG',
+  fileCreatedAt: new Date('2004-04-09T12:00:00.000Z'),
+  localDateTime: new Date('2004-04-09T12:00:00.000Z'),
+  checksumAlgorithm: ChecksumAlgorithm.sha1Path,
+  make: null,
+  model: null,
+  lensModel: null,
+  motionId: null,
+  motionOriginalPath: null,
+  motionChecksumAlgorithm: null,
+  files: [],
+  ...overrides,
+});
+
 describe(FamilyService.name, () => {
   let sut: FamilyService;
   let mocks: ServiceMocks;
 
   const setup = ({
     family = {},
+    storageTemplate,
     state = null,
     library = { userId: familyAccount.id, libraryId: familyLibraryId },
   }: {
     family?: Partial<SystemConfig['family']>;
+    storageTemplate?: Partial<SystemConfig['storageTemplate']>;
     state?: FamilySyncState | null;
     library?: FamilyLibraryState | null;
   } = {}) => {
     mocks.systemMetadata.get.mockImplementation((key: SystemMetadataKey) => {
       if (key === SystemMetadataKey.SystemConfig) {
-        return Promise.resolve({ family: { enabled: true, ...family } });
+        return Promise.resolve({
+          family: { enabled: true, syncedUserIds: [mom.id, dad.id], ...family },
+          storageTemplate: { template: '{{y}}/{{MM}}/{{dd}}/{{filename}}', ...storageTemplate },
+        });
       }
       if (key === SystemMetadataKey.FamilySyncState) {
         return Promise.resolve(state);
@@ -96,8 +136,11 @@ describe(FamilyService.name, () => {
     mocks.user.get.mockResolvedValue(familyAccount as never);
     mocks.library.get.mockResolvedValue({ id: familyLibraryId, importPaths: ['/family'] } as never);
     mocks.assetJob.getForFamilyLibrary.mockResolvedValue([]);
+    mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([]));
     mocks.assetJob.getFilesForFamilyLibrary.mockResolvedValue([]);
     mocks.asset.cloneIntoLibrary.mockResolvedValue();
+    mocks.person.copyToUsers.mockResolvedValue([]);
+    mocks.clusterGroup.hasOtherMembers.mockResolvedValue(true);
     mocks.storage.stat.mockResolvedValue({ mtime: copiedAt } as never);
     mocks.storage.link.mockResolvedValue();
     mocks.storage.checkFileExists.mockImplementation((path: string) =>
@@ -197,6 +240,251 @@ describe(FamilyService.name, () => {
       });
     });
 
+    describe('with the storage template', () => {
+      it('should copy a photo into the folder of the storage template', async () => {
+        setup({ family: { useStorageTemplate: true } });
+        const asset = makeAsset({});
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([asset]));
+
+        await expect(sut.handleFamilySync({})).resolves.toBe(JobStatus.Success);
+
+        expect(mocks.storage.mkdirSync).toHaveBeenCalledWith('/family/2024/05/17');
+        expect(renamedTo()).toEqual(['/family/2024/05/17/IMG_0001.JPG', '/family/.immich-family.json']);
+        expect(getSavedManifest()).toEqual({
+          version: 1,
+          files: { [asset.checksum.toString('hex')]: '2024/05/17/IMG_0001.JPG' },
+        });
+      });
+
+      it('should name the copy with the storage template and keep the rename style', async () => {
+        setup({
+          family: { useStorageTemplate: true, renameStyle: FamilyRenameStyle.Letter },
+          storageTemplate: { template: '{{make}}/{{y}}{{MM}}{{dd}}_{{filename}}' },
+        });
+        mocks.storage.readdir.mockResolvedValue(['20240517_img_0001.jpg']);
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([makeAsset({ make: 'Apple' })]));
+
+        await sut.handleFamilySync({});
+
+        expect(renamedTo()).toEqual(['/family/Apple/20240517_IMG_0001_a.JPG', '/family/.immich-family.json']);
+      });
+
+      it('should put a live photo and its video in the same folder with the same name', async () => {
+        setup({ family: { useStorageTemplate: true } });
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([makeLivePhoto()]));
+
+        await sut.handleFamilySync({});
+
+        expect(renamedTo()).toEqual([
+          '/family/2024/05/17/IMG_0001.HEIC',
+          '/family/2024/05/17/IMG_0001.MOV',
+          '/family/.immich-family.json',
+        ]);
+      });
+
+      it('should use the album of the person who owns the photo', async () => {
+        setup({
+          family: { useStorageTemplate: true },
+          storageTemplate: { template: '{{y}}/{{#if album}}{{album}}{{else}}Other/{{MM}}{{/if}}/{{filename}}' },
+        });
+        const asset = makeAsset({});
+        mocks.album.getByAssetId.mockResolvedValue([{ id: factory.uuid(), albumName: 'Beach Trip' }] as never);
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([asset]));
+
+        await sut.handleFamilySync({});
+
+        expect(mocks.album.getByAssetId).toHaveBeenCalledWith(mom.id, asset.id);
+        expect(renamedTo()).toContain('/family/2024/Beach Trip/IMG_0001.JPG');
+      });
+
+      it('should keep the copy inside the family folder', async () => {
+        setup({ family: { useStorageTemplate: true }, storageTemplate: { template: '../../{{filename}}' } });
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([makeAsset({})]));
+
+        await sut.handleFamilySync({});
+
+        expect(renamedTo()).toEqual(['/family/IMG_0001.JPG', '/family/.immich-family.json']);
+      });
+
+      it('should use a year and month folder when the storage template cannot be used', async () => {
+        setup({ family: { useStorageTemplate: true }, storageTemplate: { template: '{{unknown}}/{{filename}}' } });
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([makeAsset({})]));
+
+        await expect(sut.handleFamilySync({})).resolves.toBe(JobStatus.Success);
+
+        expect(renamedTo()).toEqual(['/family/2024/05/IMG_0001.JPG', '/family/.immich-family.json']);
+      });
+
+      describe('photos already in the family folder', () => {
+        beforeEach(() => {
+          setup({ family: { useStorageTemplate: true } });
+          mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([]));
+          mocks.crypto.hashSha1.mockReturnValue(Buffer.from('new-path-checksum'));
+          mocks.asset.update.mockResolvedValue({} as never);
+          mocks.asset.upsertFile.mockResolvedValue();
+          mocks.storage.removeEmptyDirs.mockResolvedValue();
+        });
+
+        it('should move a photo from a date folder into the storage template folders', async () => {
+          const asset = makeLibraryAsset({
+            files: [{ path: '/family/2004/2004_04_09/IMG_3712.JPG.xmp', type: AssetFileType.Sidecar, isEdited: false }],
+          });
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([asset]));
+          mocks.storage.readdir.mockImplementation((folder: string) =>
+            Promise.resolve(folder === '/family/2004' ? ['04'] : []),
+          );
+
+          await expect(sut.handleFamilySync({})).resolves.toBe(JobStatus.Success);
+
+          expect(mocks.assetJob.streamForFamilyTemplateMove).toHaveBeenCalledWith(familyLibraryId);
+          expect(mocks.storage.mkdirSync).toHaveBeenCalledWith('/family/2004/04/09');
+          expect(mocks.storage.rename).toHaveBeenCalledWith(asset.originalPath, '/family/2004/04/09/IMG_3712.JPG');
+          expect(mocks.asset.update).toHaveBeenCalledWith({
+            id: asset.id,
+            originalPath: '/family/2004/04/09/IMG_3712.JPG',
+            checksum: Buffer.from('new-path-checksum'),
+          });
+          expect(mocks.crypto.hashSha1).toHaveBeenCalledWith('path:/family/2004/04/09/IMG_3712.JPG');
+          expect(mocks.storage.rename).toHaveBeenCalledWith(
+            '/family/2004/2004_04_09/IMG_3712.JPG.xmp',
+            '/family/2004/04/09/IMG_3712.JPG.xmp',
+          );
+          expect(mocks.asset.upsertFile).toHaveBeenCalledWith({
+            assetId: asset.id,
+            type: AssetFileType.Sidecar,
+            path: '/family/2004/04/09/IMG_3712.JPG.xmp',
+            isEdited: false,
+          });
+          expect(mocks.storage.removeEmptyDirs).toHaveBeenCalledWith('/family/2004/2004_04_09', true);
+          expect(mocks.storage.removeEmptyDirs).not.toHaveBeenCalledWith('/family/2004', true);
+        });
+
+        it.each([
+          '/family/2019/Christmas/IMG_3712.JPG',
+          '/family/Vacation 2019/IMG_3712.JPG',
+          '/family/2019/Vacation 2019/IMG_3712.JPG',
+          '/family/2019/Christmas/2019_12_25/IMG_3712.JPG',
+          '/family/IMG_3712.JPG',
+          '/family/unknown-date/IMG_3712.JPG',
+        ])('should leave %s where it is', async (originalPath) => {
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([makeLibraryAsset({ originalPath })]));
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.asset.update).not.toHaveBeenCalled();
+          expect(renamedTo()).toEqual(['/family/.immich-family.json']);
+        });
+
+        it('should leave a photo that was taken in a different year than its folder', async () => {
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(
+            makeStream([makeLibraryAsset({ originalPath: '/family/2015/2015_06_01/scan_0001.jpg' })]),
+          );
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.asset.update).not.toHaveBeenCalled();
+        });
+
+        it('should leave a photo in date folders without a year', async () => {
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(
+            makeStream([makeLibraryAsset({ originalPath: '/family/04/09/IMG_3712.JPG' })]),
+          );
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.asset.update).not.toHaveBeenCalled();
+        });
+
+        it('should leave a photo that is already in its storage template folder', async () => {
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(
+            makeStream([makeLibraryAsset({ originalPath: '/family/2004/04/09/IMG_3712_1.JPG' })]),
+          );
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.asset.update).not.toHaveBeenCalled();
+        });
+
+        it('should keep both photos when the name is taken', async () => {
+          mocks.storage.readdir.mockImplementation((folder: string) =>
+            Promise.resolve(folder === '/family/2004/04/09' ? ['IMG_3712.JPG'] : ['other.jpg']),
+          );
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([makeLibraryAsset()]));
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.storage.rename).toHaveBeenCalledWith(
+            '/family/2004/2004_04_09/IMG_3712.JPG',
+            '/family/2004/04/09/IMG_3712_1.JPG',
+          );
+          expect(mocks.storage.removeEmptyDirs).not.toHaveBeenCalled();
+        });
+
+        it('should move a live photo video with its photo and update the copies list', async () => {
+          mocks.storage.checkFileExists.mockResolvedValue(true);
+          mocks.storage.readJsonFile.mockResolvedValue({
+            files: { still: '2024/05/IMG_0001.HEIC', video: '2024/05/IMG_0001.MOV' },
+          });
+          const asset = makeLibraryAsset({
+            originalPath: '/family/2024/05/IMG_0001.HEIC',
+            originalFileName: 'IMG_0001.HEIC',
+            fileCreatedAt: new Date('2024-05-17T12:00:00.000Z'),
+            motionId: factory.uuid(),
+            motionOriginalPath: '/family/2024/05/IMG_0001.MOV',
+            motionChecksumAlgorithm: ChecksumAlgorithm.sha1Path,
+          });
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([asset]));
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.storage.rename).toHaveBeenCalledWith(asset.originalPath, '/family/2024/05/17/IMG_0001.HEIC');
+          expect(mocks.storage.rename).toHaveBeenCalledWith(
+            asset.motionOriginalPath,
+            '/family/2024/05/17/IMG_0001.MOV',
+          );
+          expect(mocks.asset.update).toHaveBeenCalledWith(
+            expect.objectContaining({ id: asset.motionId, originalPath: '/family/2024/05/17/IMG_0001.MOV' }),
+          );
+          expect(getSavedManifest()).toEqual({
+            version: 1,
+            files: { still: '2024/05/17/IMG_0001.HEIC', video: '2024/05/17/IMG_0001.MOV' },
+          });
+        });
+
+        it('should put the file back when Immich cannot be updated', async () => {
+          mocks.asset.update.mockRejectedValue(new Error('database error'));
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([makeLibraryAsset()]));
+
+          await expect(sut.handleFamilySync({})).resolves.toBe(JobStatus.Success);
+
+          expect(mocks.storage.rename).toHaveBeenCalledWith(
+            '/family/2004/04/09/IMG_3712.JPG',
+            '/family/2004/2004_04_09/IMG_3712.JPG',
+          );
+        });
+
+        it('should not move anything when the storage template is off', async () => {
+          setup();
+          mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([]));
+          mocks.assetJob.streamForFamilyTemplateMove.mockReturnValue(makeStream([makeLibraryAsset()]));
+
+          await sut.handleFamilySync({});
+
+          expect(mocks.assetJob.streamForFamilyTemplateMove).not.toHaveBeenCalled();
+        });
+      });
+
+      it('should not use the storage template when it is off', async () => {
+        setup({ storageTemplate: { template: '{{album}}/{{filename}}' } });
+        mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([makeAsset({})]));
+
+        await sut.handleFamilySync({});
+
+        expect(mocks.album.getByAssetId).not.toHaveBeenCalled();
+        expect(renamedTo()).toContain('/family/2024/05/IMG_0001.JPG');
+      });
+    });
+
     it('should not copy a photo that an earlier sync copied', async () => {
       setup();
       const asset = makeAsset({});
@@ -286,8 +574,8 @@ describe(FamilyService.name, () => {
       ]);
     });
 
-    it('should not copy the photos of blocked people', async () => {
-      setup({ family: { excludedUserIds: [dad.id] } });
+    it('should only copy the photos of people who are synced', async () => {
+      setup({ family: { syncedUserIds: [mom.id] } });
       mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([]));
 
       await sut.handleFamilySync({});
@@ -295,8 +583,8 @@ describe(FamilyService.name, () => {
       expect(mocks.assetJob.streamForFamilySync).toHaveBeenCalledWith([mom.id]);
     });
 
-    it('should not query assets when everyone is blocked', async () => {
-      setup({ family: { excludedUserIds: [mom.id, dad.id] } });
+    it('should not sync people who have not been unchecked yet', async () => {
+      setup({ family: { syncedUserIds: [] } });
 
       await expect(sut.handleFamilySync({})).resolves.toBe(JobStatus.Success);
 
@@ -789,9 +1077,80 @@ describe(FamilyService.name, () => {
     });
   });
 
+  describe('people in family photos', () => {
+    const admin = { id: factory.uuid(), clusterGroupId: factory.uuid() };
+
+    const sync = () => {
+      mocks.assetJob.streamForFamilySync.mockReturnValue(makeStream([]));
+      mocks.user.getAdmin.mockResolvedValue(admin as never);
+      mocks.user.getAdminIds.mockResolvedValue([admin.id]);
+      return sut.handleFamilySync({ force: true });
+    };
+
+    it('should move the Family account into the face group of the admin', async () => {
+      setup();
+      mocks.clusterGroup.hasOtherMembers.mockResolvedValue(false);
+
+      await expect(sync()).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.reassignCluster).toHaveBeenCalledWith({
+        userId: familyAccount.id,
+        newClusterId: admin.clusterGroupId,
+      });
+      expect(mocks.user.update).toHaveBeenCalledWith(familyAccount.id, { clusterGroupId: admin.clusterGroupId });
+      expect(mocks.job.queue).toHaveBeenCalledWith({
+        name: JobName.FacialRecognitionQueueAll,
+        data: { force: false },
+      });
+    });
+
+    it('should leave the Family account in a face group that others have joined', async () => {
+      setup();
+      mocks.clusterGroup.hasOtherMembers.mockResolvedValue(true);
+
+      await expect(sync()).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.reassignCluster).not.toHaveBeenCalled();
+      expect(mocks.user.update).not.toHaveBeenCalled();
+    });
+
+    it('should not move the Family account when it already uses the face group of the admin', async () => {
+      setup();
+      mocks.user.get.mockResolvedValue({ ...familyAccount, clusterGroupId: admin.clusterGroupId } as never);
+      mocks.clusterGroup.hasOtherMembers.mockResolvedValue(true);
+
+      await expect(sync()).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.reassignCluster).not.toHaveBeenCalled();
+    });
+
+    it('should give admins the people found in family photos', async () => {
+      setup();
+      mocks.clusterGroup.hasOtherMembers.mockResolvedValue(true);
+      const personGroupId = factory.uuid();
+      mocks.person.copyToUsers.mockResolvedValue([{ ownerId: admin.id, personGroupId }]);
+
+      await expect(sync()).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.copyToUsers).toHaveBeenCalledWith(familyAccount.id, [admin.id]);
+      expect(mocks.job.queueAll).toHaveBeenCalledWith([
+        { name: JobName.PersonGenerateThumbnail, data: { ownerId: admin.id, personGroupId } },
+      ]);
+    });
+
+    it('should keep syncing when the people cannot be shared', async () => {
+      setup();
+      mocks.clusterGroup.hasOtherMembers.mockRejectedValue(new Error('database error'));
+
+      await expect(sync()).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.copyToUsers).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getStatus', () => {
     it('should report the next sync and whether the user is included', async () => {
-      setup({ family: { excludedUserIds: [mom.id] }, state: { lastSyncAt: '2024-01-01T00:00:00.000Z', copied: 3 } });
+      setup({ family: { syncedUserIds: [dad.id] }, state: { lastSyncAt: '2024-01-01T00:00:00.000Z', copied: 3 } });
 
       await expect(sut.getStatus(factory.auth({ user: { id: mom.id } }))).resolves.toEqual({
         enabled: true,
@@ -804,6 +1163,7 @@ describe(FamilyService.name, () => {
         failed: 0,
         error: null,
         accountId: familyAccount.id,
+        libraryId: familyLibraryId,
       });
     });
 

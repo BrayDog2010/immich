@@ -27,6 +27,15 @@ describe('SearchManager', () => {
     expect(searchManager.filter.queryType).toBe('smart');
   });
 
+  it('keeps the library a search is limited to', () => {
+    const libraryId = crypto.randomUUID();
+    searchManager.setQuery({ libraryId, isFavorite: true });
+    expect(searchManager.filter.libraryId).toBe(libraryId);
+
+    searchManager.setLibrary(undefined);
+    expect(searchManager.filter.libraryId).toBeUndefined();
+  });
+
   it('ignores an invalid stored query type', () => {
     localStorage.setItem('searchQueryType', 'invalid');
     searchManager.reset();

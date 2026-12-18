@@ -15,17 +15,23 @@ export class FamilyStatusResponseDto extends createZodDto({
   failed: z.int().describe('Number of files the last sync could not copy'),
   error: z.string().nullable().describe('Why the last sync could not run'),
   accountId: z.string().nullable().describe('ID of the Family account whose photos the Family page shows'),
+  libraryId: z
+    .string()
+    .nullable()
+    .describe('ID of the Family library that searches from the Family page are limited to'),
 }) {}
 
 export const mapFamilyStatus = ({
   config,
   state,
   accountId,
+  libraryId,
   userId,
 }: {
   config: SystemConfig['family'];
   state: FamilySyncState | null;
   accountId: string | null;
+  libraryId: string | null;
   userId: string;
 }): FamilyStatusResponseDto => {
   const lastSyncAt = state?.lastSyncAt ?? null;
@@ -33,7 +39,7 @@ export const mapFamilyStatus = ({
   return {
     enabled: config.enabled,
     intervalDays: config.intervalDays,
-    isIncluded: !config.excludedUserIds.includes(userId),
+    isIncluded: config.syncedUserIds.includes(userId),
     lastSyncAt,
     nextSyncAt:
       config.enabled && lastSyncAt ? getNextFamilySyncAt(lastSyncAt, config.intervalDays).toUTC().toISO() : null,
@@ -42,5 +48,6 @@ export const mapFamilyStatus = ({
     failed: state?.failed ?? 0,
     error: state?.error ?? null,
     accountId,
+    libraryId,
   };
 };

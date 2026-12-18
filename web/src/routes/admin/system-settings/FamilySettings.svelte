@@ -32,11 +32,11 @@
 
   const formatDate = (iso: string) => DateTime.fromISO(iso).toLocaleString(DateTime.DATETIME_MED, { locale: $locale });
 
-  const toggleBlocked = (userId: string) => {
-    const blocked = configToEdit.family.excludedUserIds;
-    configToEdit.family.excludedUserIds = blocked.includes(userId)
-      ? blocked.filter((id) => id !== userId)
-      : [...blocked, userId];
+  const toggleSynced = (userId: string) => {
+    const synced = configToEdit.family.syncedUserIds;
+    configToEdit.family.syncedUserIds = synced.includes(userId)
+      ? synced.filter((id) => id !== userId)
+      : [...synced, userId];
   };
 </script>
 
@@ -85,19 +85,29 @@
           />
         </Field>
 
+        <SettingSwitch
+          title={$t('family_use_storage_template')}
+          subtitle={$t('family_use_storage_template_description', {
+            values: { template: configToEdit.storageTemplate.template },
+          })}
+          key="family.useStorageTemplate"
+          bind:checked={configToEdit.family.useStorageTemplate}
+          isEdited={configToEdit.family.useStorageTemplate !== config.family.useStorageTemplate}
+        />
+
         <div>
-          <Text fontWeight="medium" size="small" color="primary">{$t('family_blocked_people')}</Text>
-          <Text size="small" color="muted" class="mb-2">{$t('family_blocked_people_description')}</Text>
+          <Text fontWeight="medium" size="small" color="primary">{$t('family_people_not_to_sync')}</Text>
+          <Text size="small" color="muted" class="mb-2">{$t('family_people_not_to_sync_description')}</Text>
           <div class="flex flex-col gap-2">
             {#each users as user (user.id)}
               <div class="flex items-center gap-2">
                 <Checkbox
                   size="tiny"
-                  id="family-blocked-{user.id}"
-                  checked={configToEdit.family.excludedUserIds.includes(user.id)}
-                  onCheckedChange={() => toggleBlocked(user.id)}
+                  id="family-not-synced-{user.id}"
+                  checked={!configToEdit.family.syncedUserIds.includes(user.id)}
+                  onCheckedChange={() => toggleSynced(user.id)}
                 />
-                <Label label="{user.name} ({user.email})" for="family-blocked-{user.id}" size="small" />
+                <Label label="{user.name} ({user.email})" for="family-not-synced-{user.id}" size="small" />
               </div>
             {/each}
           </div>

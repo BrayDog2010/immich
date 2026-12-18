@@ -15,6 +15,7 @@ export const FAMILY_LIBRARY_EXCLUSION_PATTERNS = [
   '**/.stfolder/**',
 ];
 export const FAMILY_MAX_FILENAME_BYTES = 143;
+const FAMILY_MAX_FOLDER_NAME_BYTES = 255;
 const FAMILY_MAX_EXTENSION_BYTES = 16;
 
 const INVALID_CHARACTERS = new Set(['"', '*', '/', ':', '<', '>', '?', '\\', '|']);
@@ -103,6 +104,48 @@ export const getFamilyCandidateName = ({ base, extension }: FamilyFilename, suff
 export const getFamilyFolder = (localDateTime: Date) => {
   const date = DateTime.fromJSDate(localDateTime, { zone: 'UTC' });
   return date.isValid ? path.posix.join(date.toFormat('yyyy'), date.toFormat('MM')) : 'unknown-date';
+};
+
+export const getFamilyTemplateLocation = (rendered: string) => {
+  const segments = rendered
+    .split('/')
+    .map((segment) => truncateToBytes(toSafeName(segment), FAMILY_MAX_FOLDER_NAME_BYTES))
+    .map((segment) => (WINDOWS_RESERVED_NAMES.test(segment) ? `${segment}_` : segment))
+    .filter((segment) => segment.length > 0);
+  const base = segments.pop();
+  return base ? { folder: path.posix.join(...segments), base } : null;
+};
+
+const DATE_FOLDER_SEPARATORS = /[\s._-]+/;
+const DATE_FOLDER_TOKENS = [
+  /^(19|20)\d{2}$/,
+  /^(0?[1-9]|[12]\d|3[01])$/,
+  /^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])?$/,
+  /^w\d{1,2}$/i,
+  /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i,
+];
+
+export const isDateFolderName = (name: string) => {
+  const tokens = name.split(DATE_FOLDER_SEPARATORS).filter((token) => token.length > 0);
+  return tokens.length > 0 && tokens.every((token) => DATE_FOLDER_TOKENS.some((pattern) => pattern.test(token)));
+};
+
+export const isDateFolderPath = (folder: string) => {
+  const names = folder.split('/').filter((name) => name.length > 0 && name !== '.');
+  return names.length > 0 && names.every((name) => isDateFolderName(name));
+};
+
+export const getDateFolderYear = (folder: string) => {
+  for (const name of folder.split('/')) {
+    for (const token of name.split(DATE_FOLDER_SEPARATORS)) {
+      const year = /^(?:19|20)\d{2}/.exec(token)?.[0];
+      if (year && DATE_FOLDER_TOKENS.some((pattern) => pattern.test(token))) {
+        return year;
+      }
+    }
+  }
+
+  return null;
 };
 
 export const getNextFamilySyncAt = (lastSyncAt: string, intervalDays: number) =>

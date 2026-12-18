@@ -2,10 +2,14 @@ import { DateTime } from 'luxon';
 import { FamilyRenameStyle } from 'src/enum.js';
 import {
   FAMILY_MAX_FILENAME_BYTES,
+  getDateFolderYear,
   getFamilyCandidateName,
   getFamilyFilename,
   getFamilyFolder,
   getFamilyRenameSuffix,
+  getFamilyTemplateLocation,
+  isDateFolderName,
+  isDateFolderPath,
   isFamilySyncDue,
   isSameOrInside,
   toLetterSuffix,
@@ -14,6 +18,70 @@ import {
 const combiningAcute = String.fromCodePoint(0x3_01);
 
 describe('family folder utils', () => {
+  describe(isDateFolderName.name, () => {
+    it.each([
+      '2004',
+      '2004_04_09',
+      '2004-04-09',
+      '20040409',
+      '2024-05',
+      '05',
+      '5',
+      '17',
+      'May',
+      'February-03',
+      '2022-Feb-03',
+      '2024-W12',
+      '05-17',
+    ])('should treat %s as a date', (name) => {
+      expect(isDateFolderName(name)).toBe(true);
+    });
+
+    it.each(['Christmas', '2019 Christmas', 'Vacation 2019', 'unknown-date', 'Other', '32', '1850', 'IMG', ''])(
+      'should not treat %s as a date',
+      (name) => {
+        expect(isDateFolderName(name)).toBe(false);
+      },
+    );
+  });
+
+  describe(getDateFolderYear.name, () => {
+    it.each([
+      { folder: '2004/2004_04_09', expected: '2004' },
+      { folder: '20040409', expected: '2004' },
+      { folder: 'May/17', expected: null },
+      { folder: '2019/Christmas', expected: '2019' },
+    ])('should find $expected in $folder', ({ folder, expected }) => {
+      expect(getDateFolderYear(folder)).toBe(expected);
+    });
+  });
+
+  describe(isDateFolderPath.name, () => {
+    it.each([
+      { folder: '2004/2004_04_09', expected: true },
+      { folder: '2024/05/17', expected: true },
+      { folder: '2019/Christmas', expected: false },
+      { folder: '.', expected: false },
+      { folder: '', expected: false },
+    ])('should return $expected for $folder', ({ folder, expected }) => {
+      expect(isDateFolderPath(folder)).toBe(expected);
+    });
+  });
+
+  describe(getFamilyTemplateLocation.name, () => {
+    it.each([
+      { rendered: '2024/2024-05-17/IMG_0001', expected: { folder: '2024/2024-05-17', base: 'IMG_0001' } },
+      { rendered: 'IMG_0001', expected: { folder: '.', base: 'IMG_0001' } },
+      { rendered: '../../etc/IMG_0001', expected: { folder: 'etc', base: 'IMG_0001' } },
+      { rendered: '2024/ /Trip: Day 1./IMG_0001', expected: { folder: '2024/Trip_ Day 1', base: 'IMG_0001' } },
+      { rendered: 'CON/IMG_0001', expected: { folder: 'CON_', base: 'IMG_0001' } },
+      { rendered: '2024/', expected: { folder: '.', base: '2024' } },
+      { rendered: '/../', expected: null },
+    ])('should turn $rendered into $expected', ({ rendered, expected }) => {
+      expect(getFamilyTemplateLocation(rendered)).toEqual(expected);
+    });
+  });
+
   describe(getFamilyFilename.name, () => {
     it.each([
       { input: 'IMG_0001.JPG', base: 'IMG_0001', extension: '.JPG' },

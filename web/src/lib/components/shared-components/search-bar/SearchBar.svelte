@@ -1,13 +1,17 @@
 <script lang="ts">
   import { focusOutside } from '#lib/actions/focus-outside.ts';
   import { searchManager } from '#lib/managers/search-manager.svelte.ts';
+  import { queryClient } from '#lib/queries/client.ts';
+  import { getFamilyStatusQuery } from '#lib/queries/family.query.ts';
   import { Route } from '#lib/route.ts';
   import { searchStore } from '#lib/stores/search.svelte.ts';
   import { handlePromiseError } from '#lib/utils.ts';
+  import { isFamilyRoute, isSearchRoute } from '#lib/utils/navigation.ts';
   import { IconButton, shortcuts } from '@immich/ui';
   import { mdiClose, mdiMagnify } from '@mdi/js';
   import { onDestroy, tick } from 'svelte';
   import { t } from 'svelte-i18n';
+  import { page } from '$app/state';
   import SearchFilters from './SearchFilters.svelte';
   import { getSearchTypePlaceholder, isPopoverContent } from './search-bar-utils';
 
@@ -17,10 +21,23 @@
 
   let { grayTheme }: Props = $props();
 
+  const getLibraryId = (routeId: string | null) => {
+    if (isFamilyRoute(routeId)) {
+      return queryClient.getQueryData(getFamilyStatusQuery().queryKey)?.libraryId ?? undefined;
+    }
+
+    return isSearchRoute(routeId) ? searchManager.filter.libraryId : undefined;
+  };
+
+  let libraryId = $derived(getLibraryId(page.route.id));
   let showClearIcon = $derived(searchManager.filter.query.length > 0);
-  let placeholder = $derived(
-    searchStore.isSearchEnabled ? getSearchTypePlaceholder(searchManager.filter.queryType) : $t('search_your_photos'),
-  );
+  let placeholder = $derived.by(() => {
+    if (searchStore.isSearchEnabled) {
+      return getSearchTypePlaceholder(searchManager.filter.queryType);
+    }
+
+    return libraryId ? $t('search_family_photos') : $t('search_your_photos');
+  });
 
   let input = $state<HTMLInputElement>();
   let searchFilters = $state<ReturnType<typeof SearchFilters>>();
@@ -36,6 +53,7 @@
   const handleSearch = async () => {
     closeDropdown();
     searchStore.isSearchEnabled = false;
+    searchManager.setLibrary(libraryId);
     await searchManager.submit();
   };
 

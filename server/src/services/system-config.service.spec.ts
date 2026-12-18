@@ -99,8 +99,9 @@ const updatedConfig = Object.freeze<SystemConfig>({
     enabled: false,
     folder: '/family',
     intervalDays: 30,
-    excludedUserIds: [],
+    syncedUserIds: [],
     renameStyle: FamilyRenameStyle.Number,
+    useStorageTemplate: false,
   },
   integrityChecks: {
     untrackedFiles: {

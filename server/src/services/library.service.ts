@@ -35,6 +35,7 @@ import { Resource } from 'src/resource-paths.js';
 import { AssetTable } from 'src/schema/tables/asset.table.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobOf } from 'src/types.js';
+import { FAMILY_MANIFEST_FILENAME } from 'src/utils/family.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, findOrFail, handlePromiseError } from 'src/utils/misc.js';
 import { compareUtf8, requireAscending } from 'src/utils/ordered.js';
@@ -382,15 +383,21 @@ export class LibraryService extends BaseService {
       return JobStatus.Failed;
     }
 
+    let paths = job.paths;
     const familyLibrary = await this.systemMetadataRepository.get(SystemMetadataKey.FamilyLibrary);
     if (familyLibrary?.libraryId === library.id) {
-      this.logger.debug(`Library ${library.id} is the Family library, the family folder sync adds its files`);
-      return JobStatus.Skipped;
+      try {
+        const copiedPaths = await this.getFamilyCopiedPaths(library.importPaths);
+        paths = paths.filter((path) => !copiedPaths.has(path));
+      } catch (error) {
+        this.logger.warn(`Unable to read the family folder manifest, skipping file import: ${error}`);
+        return JobStatus.Failed;
+      }
     }
 
     const assetImports: Insertable<AssetTable>[] = [];
     await Promise.all(
-      job.paths.map(async (path) => {
+      paths.map(async (path) => {
         try {
           const asset = await this.processEntity(path, library.ownerId, job.libraryId);
           assetImports.push(asset);
@@ -413,6 +420,23 @@ export class LibraryService extends BaseService {
     await this.queuePostSyncJobs(assetIds);
 
     return JobStatus.Success;
+  }
+
+  private async getFamilyCopiedPaths(roots: string[]) {
+    const copiedPaths = new Set<string>();
+    for (const root of roots) {
+      const manifestPath = path.posix.join(root, FAMILY_MANIFEST_FILENAME);
+      if (!(await this.storageRepository.checkFileExists(manifestPath))) {
+        continue;
+      }
+
+      const { files } = await this.storageRepository.readJsonFile<{ files?: Record<string, string> }>(manifestPath);
+      for (const copiedPath of Object.values(files ?? {})) {
+        copiedPaths.add(path.posix.join(root, copiedPath));
+      }
+    }
+
+    return copiedPaths;
   }
 
   private async validateImportPath(importPath: string): Promise<ValidateLibraryImportPathResponseDto> {

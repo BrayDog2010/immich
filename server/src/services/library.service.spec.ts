@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Stats } from 'node:fs';
+import path from 'node:path';
 import { vitest } from 'vitest';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
 import { mapLibrary } from 'src/dtos/library.dto.js';
@@ -242,17 +243,54 @@ describe(LibraryService.name, () => {
       expect(mocks.asset.createAll.mock.calls).toEqual([]);
     });
 
-    it('should leave new files in the Family library to the family folder sync', async () => {
-      const library = factory.library();
-      mocks.library.get.mockResolvedValue(library);
-      mocks.systemMetadata.get.mockResolvedValue({ userId: library.ownerId, libraryId: library.id });
+    describe('the Family library', () => {
+      const library = factory.library({ importPaths: ['/family'] });
 
-      await expect(
-        sut.handleSyncFiles({ libraryId: library.id, paths: ['/family/2024/05/IMG_0001.JPG'] }),
-      ).resolves.toBe(JobStatus.Skipped);
+      beforeEach(() => {
+        mocks.library.get.mockResolvedValue(library);
+        mocks.systemMetadata.get.mockResolvedValue({ userId: library.ownerId, libraryId: library.id });
+        mocks.storage.stat.mockResolvedValue({ mtime: new Date(), isFile: () => true } as never);
+        mocks.asset.createAll.mockImplementation((assets) => Promise.resolve(assets.map(() => factory.uuid())));
+      });
 
-      expect(mocks.asset.createAll).not.toHaveBeenCalled();
-      expect(mocks.job.queueAll).not.toHaveBeenCalled();
+      it('should import files that are already in the family folder', async () => {
+        mocks.storage.checkFileExists.mockResolvedValue(true);
+        mocks.storage.readJsonFile.mockResolvedValue({ files: { abc: '2024/05/IMG_0001.JPG' } });
+
+        await expect(
+          sut.handleSyncFiles({
+            libraryId: library.id,
+            paths: ['/family/2024/05/IMG_0001.JPG', '/family/2004/2004_04_09/IMG_3712.JPG'],
+          }),
+        ).resolves.toBe(JobStatus.Success);
+
+        expect(mocks.storage.readJsonFile).toHaveBeenCalledWith('/family/.immich-family.json');
+        expect(mocks.asset.createAll).toHaveBeenCalledWith([
+          expect.objectContaining({ originalPath: path.normalize('/family/2004/2004_04_09/IMG_3712.JPG') }),
+        ]);
+      });
+
+      it('should import every file before the first family folder sync', async () => {
+        mocks.storage.checkFileExists.mockResolvedValue(false);
+
+        await sut.handleSyncFiles({ libraryId: library.id, paths: ['/family/2004/2004_04_09/IMG_3712.JPG'] });
+
+        expect(mocks.storage.readJsonFile).not.toHaveBeenCalled();
+        expect(mocks.asset.createAll).toHaveBeenCalledWith([
+          expect.objectContaining({ originalPath: path.normalize('/family/2004/2004_04_09/IMG_3712.JPG') }),
+        ]);
+      });
+
+      it('should not import anything when the manifest cannot be read', async () => {
+        mocks.storage.checkFileExists.mockResolvedValue(true);
+        mocks.storage.readJsonFile.mockRejectedValue(new Error('Unexpected end of JSON input'));
+
+        await expect(
+          sut.handleSyncFiles({ libraryId: library.id, paths: ['/family/2024/05/IMG_0001.JPG'] }),
+        ).resolves.toBe(JobStatus.Failed);
+
+        expect(mocks.asset.createAll).not.toHaveBeenCalled();
+      });
     });
   });
 

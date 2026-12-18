@@ -407,14 +407,20 @@ export class AssetJobRepository {
       .leftJoin('asset as motion', (join) =>
         join.onRef('motion.id', '=', 'asset.livePhotoVideoId').on('motion.deletedAt', 'is', null),
       )
+      .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
       .select([
         'asset.id',
         'asset.ownerId',
+        'asset.type',
         'asset.checksum',
         'asset.originalPath',
         'asset.originalFileName',
+        'asset.fileCreatedAt',
         'asset.localDateTime',
         'asset.fileModifiedAt',
+        'asset_exif.make',
+        'asset_exif.model',
+        'asset_exif.lensModel',
         'motion.id as motionId',
         'motion.checksum as motionChecksum',
         'motion.originalPath as motionOriginalPath',
@@ -426,6 +432,38 @@ export class AssetJobRepository {
       .where('asset.isOffline', '=', false)
       .where('asset.visibility', 'in', [AssetVisibility.Timeline, AssetVisibility.Archive])
       .orderBy('asset.createdAt', 'asc')
+      .stream();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID], stream: true })
+  streamForFamilyTemplateMove(libraryId: string) {
+    return this.db
+      .selectFrom('asset')
+      .innerJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
+      .leftJoin('asset as motion', (join) =>
+        join.onRef('motion.id', '=', 'asset.livePhotoVideoId').on('motion.deletedAt', 'is', null),
+      )
+      .select([
+        'asset.id',
+        'asset.ownerId',
+        'asset.type',
+        'asset.originalPath',
+        'asset.originalFileName',
+        'asset.fileCreatedAt',
+        'asset.localDateTime',
+        'asset.checksumAlgorithm',
+        'asset_exif.make',
+        'asset_exif.model',
+        'asset_exif.lensModel',
+        'motion.id as motionId',
+        'motion.originalPath as motionOriginalPath',
+        'motion.checksumAlgorithm as motionChecksumAlgorithm',
+      ])
+      .select((eb) => withFiles(eb, AssetFileType.Sidecar))
+      .where('asset.libraryId', '=', libraryId)
+      .where('asset.deletedAt', 'is', null)
+      .where('asset.isOffline', '=', false)
+      .where('asset.visibility', 'in', [AssetVisibility.Timeline, AssetVisibility.Archive])
       .stream();
   }
 

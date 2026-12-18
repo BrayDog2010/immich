@@ -213,8 +213,13 @@ const AdminConfigSchemaWithVisibility = z
           .refine((value) => isAbsolute(value), 'Family folder must be an absolute path')
           .describe('Absolute path of the family folder inside the server container'),
         intervalDays: z.int().min(1).max(365).describe('Number of days between automatic family folder syncs'),
-        excludedUserIds: z.array(z.uuid()).describe('Users whose photos are not copied to the family folder'),
+        syncedUserIds: z
+          .array(z.uuid())
+          .describe('Users whose photos are copied to the family folder. Users who are not listed are not synced'),
         renameStyle: FamilyRenameStyleSchema,
+        useStorageTemplate: configBool.describe(
+          'Whether new copies are sorted into folders and named with the storage template instead of year and month folders',
+        ),
       })
       .meta({ id: 'AdminConfigFamilyDto' }),
     integrityChecks: z
@@ -750,8 +755,9 @@ export const defaults = Object.freeze<SystemConfig>({
     enabled: false,
     folder: '/family',
     intervalDays: 30,
-    excludedUserIds: [],
+    syncedUserIds: [],
     renameStyle: FamilyRenameStyle.Number,
+    useStorageTemplate: false,
   },
   integrityChecks: {
     missingFiles: {

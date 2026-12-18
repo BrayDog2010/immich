@@ -1894,6 +1894,44 @@ describe(PersonService.name, () => {
       });
     });
 
+    it('should also create the person for admins when the face is in a family photo', async () => {
+      const asset = AssetFactory.create();
+      const adminId = newUuid();
+      const [noPerson1, noPerson2] = [AssetFaceFactory.create({ assetId: asset.id }), AssetFaceFactory.create()];
+      const person = PersonFactory.create();
+
+      mocks.systemMetadata.get.mockImplementation((key: SystemMetadataKey) =>
+        Promise.resolve(
+          key === SystemMetadataKey.FamilyLibrary
+            ? { userId: asset.ownerId, libraryId: newUuid() }
+            : { machineLearning: { facialRecognition: { minFaces: 1 } } },
+        ),
+      );
+      mocks.user.getAdminIds.mockResolvedValue([adminId]);
+      mocks.search.searchFaces.mockResolvedValue([getForFaceSearch(noPerson1, 0), getForFaceSearch(noPerson2, 0.3)]);
+      mocks.person.getFaceForFacialRecognitionJob.mockResolvedValue(getForFacialRecognitionJob(noPerson1, asset));
+      mocks.person.createGroup.mockResolvedValue(PersonGroupFactory.create({ id: person.personGroupId }));
+      mocks.person.create.mockResolvedValue(person);
+
+      await sut.handleRecognizeFaces({ id: noPerson1.id });
+
+      expect(mocks.person.create).toHaveBeenCalledTimes(2);
+      expect(mocks.person.create).toHaveBeenCalledWith({
+        ownerId: asset.ownerId,
+        faceAssetId: noPerson1.id,
+        personGroupId: person.personGroupId,
+      });
+      expect(mocks.person.create).toHaveBeenCalledWith({
+        ownerId: adminId,
+        faceAssetId: noPerson1.id,
+        personGroupId: person.personGroupId,
+      });
+      expect(mocks.job.queue).toHaveBeenCalledWith({
+        name: JobName.PersonGenerateThumbnail,
+        data: { ownerId: adminId, personGroupId: person.personGroupId },
+      });
+    });
+
     it('should not queue face with no matches', async () => {
       const asset = AssetFactory.create();
       const face = AssetFaceFactory.create({ assetId: asset.id });

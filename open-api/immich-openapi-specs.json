@@ -20632,15 +20632,6 @@
             "description": "Whether photos are copied to the family folder",
             "type": "boolean"
           },
-          "excludedUserIds": {
-            "description": "Users whose photos are not copied to the family folder",
-            "items": {
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-              "type": "string"
-            },
-            "type": "array"
-          },
           "folder": {
             "description": "Absolute path of the family folder inside the server container",
             "type": "string"
@@ -20653,14 +20644,28 @@
           },
           "renameStyle": {
             "$ref": "#/components/schemas/FamilyRenameStyle"
+          },
+          "syncedUserIds": {
+            "description": "Users whose photos are copied to the family folder. Users who are not listed are not synced",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "useStorageTemplate": {
+            "description": "Whether new copies are sorted into folders and named with the storage template instead of year and month folders",
+            "type": "boolean"
           }
         },
         "required": [
           "enabled",
-          "excludedUserIds",
           "folder",
           "intervalDays",
-          "renameStyle"
+          "renameStyle",
+          "syncedUserIds",
+          "useStorageTemplate"
         ],
         "type": "object"
       },
@@ -24814,6 +24819,13 @@
               "null"
             ]
           },
+          "libraryId": {
+            "description": "ID of the Family library that searches from the Family page are limited to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "nextSyncAt": {
             "description": "When the next automatic sync is due",
             "type": [
@@ -24837,6 +24849,7 @@
           "intervalDays",
           "isIncluded",
           "lastSyncAt",
+          "libraryId",
           "nextSyncAt",
           "skipped"
         ],

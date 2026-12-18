@@ -68,13 +68,15 @@ export type AdminConfigBackupsDto = {
 export type AdminConfigFamilyDto = {
     /** Whether photos are copied to the family folder */
     enabled: boolean;
-    /** Users whose photos are not copied to the family folder */
-    excludedUserIds: string[];
     /** Absolute path of the family folder inside the server container */
     folder: string;
     /** Number of days between automatic family folder syncs */
     intervalDays: number;
     renameStyle: FamilyRenameStyle;
+    /** Users whose photos are copied to the family folder. Users who are not listed are not synced */
+    syncedUserIds: string[];
+    /** Whether new copies are sorted into folders and named with the storage template instead of year and month folders */
+    useStorageTemplate: boolean;
 };
 export type AdminConfigFFmpegRealtimeDto = {
     /** Enable real-time HLS transcoding (alpha) */
@@ -1936,6 +1938,8 @@ export type FamilyStatusResponseDto = {
     isIncluded: boolean;
     /** When the last successful sync started */
     lastSyncAt: string | null;
+    /** ID of the Family library that searches from the Family page are limited to */
+    libraryId: string | null;
     /** When the next automatic sync is due */
     nextSyncAt: string | null;
     /** Number of files the last sync skipped because they were already copied */

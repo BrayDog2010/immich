@@ -63,6 +63,7 @@ const familyStatus = (overrides: Partial<ResponseOf<'getFamilyStatus'>> = {}): R
   failed: 0,
   error: null,
   accountId: null,
+  libraryId: null,
   ...overrides,
 });
 
@@ -190,8 +191,9 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
     enabled: false,
     folder: '/family',
     intervalDays: 30,
-    excludedUserIds: [],
+    syncedUserIds: [],
     renameStyle: FamilyRenameStyle.Number,
+    useStorageTemplate: false,
   },
   upload: { maxSize: null, minSize: 1, maxAppendSize: null, minAppendSize: null, maxAge: 259_200 },
   ffmpeg: {

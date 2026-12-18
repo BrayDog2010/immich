@@ -688,6 +688,29 @@ export class PersonRepository {
       .executeTakeFirstOrThrow();
   }
 
+  @GenerateSql({ params: [DummyValue.UUID, [DummyValue.UUID]] })
+  copyToUsers(ownerId: string, userIds: string[]) {
+    if (userIds.length === 0) {
+      return Promise.resolve([]);
+    }
+
+    return this.db
+      .insertInto('person')
+      .columns(['ownerId', 'personGroupId', 'faceAssetId'])
+      .expression((eb) =>
+        eb
+          .selectFrom('person')
+          .innerJoin('user', (join) => join.onTrue())
+          .select(['user.id as ownerId', 'person.personGroupId', 'person.faceAssetId'])
+          .where('person.ownerId', '=', ownerId)
+          .where('user.id', 'in', userIds)
+          .where('user.id', '!=', ownerId),
+      )
+      .onConflict((oc) => oc.columns(['ownerId', 'personGroupId']).doNothing())
+      .returning(['ownerId', 'personGroupId'])
+      .execute();
+  }
+
   async createAll(people: Insertable<PersonTable>[]) {
     if (people.length === 0) {
       return [];

@@ -67,7 +67,7 @@ export interface MoveAssetMetadata {
 }
 
 interface RenderMetadata {
-  asset: StorageAsset;
+  asset: Pick<StorageAsset, 'id' | 'type' | 'fileCreatedAt'>;
   filename: string;
   extension: string;
   albumName: string | null;
@@ -95,6 +95,47 @@ const exampleMetadata: RenderMetadata = {
   lensModel: 'XF27mm F2.8 R WR',
 };
 
+export const compileStorageTemplate = (template: string) => ({
+  raw: template,
+  compiled: handlebar.compile(template, { knownHelpers: undefined, strict: true }),
+  needsAlbum: template.includes('album'),
+  needsAlbumMetadata: template.includes('album-startDate') || template.includes('album-endDate'),
+});
+
+export const renderStorageTemplate = (template: HandlebarsTemplateDelegate<any>, options: RenderMetadata) => {
+  const { filename, extension, asset, albumName, albumStartDate, albumEndDate, make, model, lensModel } = options;
+  const substitutions: Record<string, string> = {
+    filename,
+    ext: extension,
+    filetype: asset.type === AssetType.Image ? 'IMG' : 'VID',
+    filetypefull: asset.type === AssetType.Image ? 'IMAGE' : 'VIDEO',
+    assetId: asset.id,
+    assetIdShort: asset.id.slice(-12),
+    //just throw into the root if it doesn't belong to an album
+    album: (albumName && sanitize(albumName.replaceAll(/\.+/g, ''))) || '',
+    make: sanitize(make ?? ''),
+    model: sanitize(model ?? ''),
+    lensModel: sanitize(lensModel ?? ''),
+  };
+
+  const dt = DateTime.fromJSDate(asset.fileCreatedAt);
+
+  for (const token of Object.values(storageTokens).flat()) {
+    substitutions[token] = dt.toFormat(token);
+    if (!albumName) {
+      continue;
+    }
+
+    // Album date tokens are rendered in the server time zone to match storage template datetime behavior.
+    substitutions['album-startDate-' + token] = albumStartDate
+      ? DateTime.fromJSDate(albumStartDate).toFormat(token)
+      : '';
+    substitutions['album-endDate-' + token] = albumEndDate ? DateTime.fromJSDate(albumEndDate).toFormat(token) : '';
+  }
+
+  return template(substitutions).replaceAll(/\/{2,}/gm, '/');
+};
+
 @Injectable()
 export class StorageTemplateService extends BaseService {
   private _template: {
@@ -119,7 +160,7 @@ export class StorageTemplateService extends BaseService {
     }
 
     this.logger.debug(`Compiling new storage template: ${template}`);
-    this._template = this.compile(template);
+    this._template = compileStorageTemplate(template);
   }
 
   @OnEvent({ name: 'ConfigUpdate', server: true })
@@ -351,7 +392,7 @@ export class StorageTemplateService extends BaseService {
 
       // For motion videos that are part of live photos, use the still photo's date
       // to ensure both parts end up in the same folder
-      const storagePath = this.render(this.template.compiled, {
+      const storagePath = renderStorageTemplate(this.template.compiled, {
         asset: assetForMetadata,
         filename: sanitized,
         extension,
@@ -422,49 +463,6 @@ export class StorageTemplateService extends BaseService {
   }
 
   private renderExample(template: string) {
-    return this.render(this.compile(template).compiled, exampleMetadata);
-  }
-
-  private compile(template: string) {
-    return {
-      raw: template,
-      compiled: handlebar.compile(template, { knownHelpers: undefined, strict: true }),
-      needsAlbum: template.includes('album'),
-      needsAlbumMetadata: template.includes('album-startDate') || template.includes('album-endDate'),
-    };
-  }
-
-  private render(template: HandlebarsTemplateDelegate<any>, options: RenderMetadata) {
-    const { filename, extension, asset, albumName, albumStartDate, albumEndDate, make, model, lensModel } = options;
-    const substitutions: Record<string, string> = {
-      filename,
-      ext: extension,
-      filetype: asset.type === AssetType.Image ? 'IMG' : 'VID',
-      filetypefull: asset.type === AssetType.Image ? 'IMAGE' : 'VIDEO',
-      assetId: asset.id,
-      assetIdShort: asset.id.slice(-12),
-      //just throw into the root if it doesn't belong to an album
-      album: (albumName && sanitize(albumName.replaceAll(/\.+/g, ''))) || '',
-      make: sanitize(make ?? ''),
-      model: sanitize(model ?? ''),
-      lensModel: sanitize(lensModel ?? ''),
-    };
-
-    const dt = DateTime.fromJSDate(asset.fileCreatedAt);
-
-    for (const token of Object.values(storageTokens).flat()) {
-      substitutions[token] = dt.toFormat(token);
-      if (!albumName) {
-        continue;
-      }
-
-      // Album date tokens are rendered in the server time zone to match storage template datetime behavior.
-      substitutions['album-startDate-' + token] = albumStartDate
-        ? DateTime.fromJSDate(albumStartDate).toFormat(token)
-        : '';
-      substitutions['album-endDate-' + token] = albumEndDate ? DateTime.fromJSDate(albumEndDate).toFormat(token) : '';
-    }
-
-    return template(substitutions).replaceAll(/\/{2,}/gm, '/');
+    return renderStorageTemplate(compileStorageTemplate(template).compiled, exampleMetadata);
   }
 }

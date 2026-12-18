@@ -23,7 +23,7 @@ import {
   isNewShapeRequest,
   mapPlaces,
 } from 'src/dtos/search.dto.js';
-import { AssetOrder, AssetVisibility, Permission } from 'src/enum.js';
+import { AssetOrder, AssetVisibility, Permission, SystemMetadataKey } from 'src/enum.js';
 import { AssetSearchScope } from 'src/repositories/search.repository.js';
 import { BaseService } from 'src/services/base.service.js';
 import { requireElevatedPermission } from 'src/utils/access.js';
@@ -99,7 +99,7 @@ export class SearchService extends BaseService {
     } else if (auth.sharedLink) {
       throw new BadRequestException('Shared link access is only allowed in combination with an albumIds filter');
     } else {
-      userIds = await this.getUserIdsToSearch(auth, dto.visibility);
+      userIds = await this.getUserIdsForLibrary(auth, dto.libraryId, dto.visibility);
     }
 
     const page = dto.page ?? 1;
@@ -124,7 +124,7 @@ export class SearchService extends BaseService {
       return this.searchStatisticsV3(auth, dto);
     }
 
-    const userIds = await this.getUserIdsToSearch(auth, dto.visibility);
+    const userIds = await this.getUserIdsForLibrary(auth, dto.libraryId, dto.visibility);
     if (dto.visibility === AssetVisibility.Locked) {
       requireElevatedPermission(auth);
     }
@@ -146,7 +146,7 @@ export class SearchService extends BaseService {
       requireElevatedPermission(auth);
     }
 
-    const userIds = await this.getUserIdsToSearch(auth, dto.visibility);
+    const userIds = await this.getUserIdsForLibrary(auth, dto.libraryId, dto.visibility);
     const items = await this.searchRepository.searchRandom(dto.size, {
       ...dto,
       visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
@@ -185,7 +185,7 @@ export class SearchService extends BaseService {
       throw new BadRequestException('Smart search is not enabled');
     }
 
-    const userIds = this.getUserIdsToSearch(auth, dto.visibility);
+    const userIds = this.getUserIdsForLibrary(auth, dto.libraryId, dto.visibility);
     const embedding = await this.resolveEmbedding(auth, dto, machineLearning);
     const page = dto.page ?? 1;
     const size = dto.size;
@@ -359,6 +359,21 @@ export class SearchService extends BaseService {
     }
 
     throw new BadRequestException('Either `query` or `queryAssetId` must be set');
+  }
+
+  private async getUserIdsForLibrary(
+    auth: AuthDto,
+    libraryId: string | null | undefined,
+    visibility?: AssetVisibility,
+  ): Promise<string[]> {
+    const isFamilySearch = !!libraryId && visibility !== AssetVisibility.Locked;
+    const family = isFamilySearch ? await this.systemMetadataRepository.get(SystemMetadataKey.FamilyLibrary) : null;
+    if (family && family.libraryId === libraryId) {
+      await this.requireAccess({ auth, permission: Permission.TimelineRead, ids: [family.userId] });
+      return [family.userId];
+    }
+
+    return this.getUserIdsToSearch(auth, visibility);
   }
 
   private async getUserIdsToSearch(auth: AuthDto, visibility?: AssetVisibility): Promise<string[]> {

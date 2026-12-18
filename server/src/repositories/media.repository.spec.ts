@@ -4,7 +4,7 @@ import { mkdtempDisposableSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AssetEditAction, AssetEditActionItem, MirrorAxis } from 'src/dtos/editing.dto.js';
-import { Colorspace, ImageEffort, ImageFormat } from 'src/enum.js';
+import { AacProfile, Colorspace, HevcProfile, ImageEffort, ImageFormat } from 'src/enum.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MediaRepository } from 'src/repositories/media.repository.js';
 import { automock } from 'test/utils.js';
@@ -281,6 +281,42 @@ describe(MediaRepository.name, () => {
       const { videoStreams } = await sut.probe('/path/to/video');
 
       expect(videoStreams[0]).toMatchObject({ timeBase: 1_000_000, timeBaseNum: 33_333 });
+    });
+
+    it.each(['-1', '1', 'unknown'])('should not store an unknown profile %s', async (profile) => {
+      const data = {
+        format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', format_long_name: 'QuickTime / MOV' },
+        streams: [
+          { index: 0, codec_type: 'video', codec_name: 'hevc', profile },
+          { index: 1, codec_type: 'audio', codec_name: 'aac', profile },
+        ],
+      } as unknown as FfprobeData;
+      vi.spyOn(ffmpeg, 'ffprobe').mockImplementation((...args: unknown[]) =>
+        (args.at(-1) as (error: null, data: FfprobeData) => void)(null, data),
+      );
+
+      const { videoStreams, audioStreams } = await sut.probe('/path/to/video');
+
+      expect(videoStreams[0].profile).toBeNull();
+      expect(audioStreams[0].profile).toBeNull();
+    });
+
+    it('should keep known profiles', async () => {
+      const data = {
+        format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', format_long_name: 'QuickTime / MOV' },
+        streams: [
+          { index: 0, codec_type: 'video', codec_name: 'hevc', profile: 'Main 10' },
+          { index: 1, codec_type: 'audio', codec_name: 'aac', profile: 'LC' },
+        ],
+      } as unknown as FfprobeData;
+      vi.spyOn(ffmpeg, 'ffprobe').mockImplementation((...args: unknown[]) =>
+        (args.at(-1) as (error: null, data: FfprobeData) => void)(null, data),
+      );
+
+      const { videoStreams, audioStreams } = await sut.probe('/path/to/video');
+
+      expect(videoStreams[0].profile).toBe(HevcProfile.Main10);
+      expect(audioStreams[0].profile).toBe(AacProfile.Lc);
     });
   });
 
