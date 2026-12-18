@@ -66,6 +66,13 @@ final Map<String, Map<String, Object?>> openApiPatches = {
   'ServerVersionResponseDto': {'featureLevel': 0},
   'WorkflowResponseDto': {'logging': false},
   'AdminConfigDto': {
+    'family': {
+      'enabled': false,
+      'folder': '/family',
+      'intervalDays': 30,
+      'excludedUserIds': const [],
+      'renameStyle': 'number',
+    },
     'passkey': {'enabled': false, 'domain': null, 'additionalDomains': const []},
     'upload': {'maxSize': null, 'minSize': 1, 'maxAppendSize': null, 'minAppendSize': null, 'maxAge': 259200},
   },
@@ -81,6 +88,7 @@ final Map<String, Map<String, Object?>> openApiPatches = {
       apprise: UserConfigAppriseDto(enabled: false),
     ).toJson(),
     'passkey': {'enabled': false},
+    'family': {'enabled': false},
   },
   'UserConfigNotificationsDto': {
     'apprise': {'enabled': false},

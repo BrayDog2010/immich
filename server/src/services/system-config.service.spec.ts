@@ -6,6 +6,7 @@ import {
   CQMode,
   Colorspace,
   ConfigSource,
+  FamilyRenameStyle,
   HlsVideoResolution,
   ImageEffort,
   ImageFormat,
@@ -93,6 +94,13 @@ const updatedConfig = Object.freeze<SystemConfig>({
       videoCodecs: [VideoCodec.H264, VideoCodec.Hevc],
       resolutions: [HlsVideoResolution.p480, HlsVideoResolution.p720, HlsVideoResolution.p1080],
     },
+  },
+  family: {
+    enabled: false,
+    folder: '/family',
+    intervalDays: 30,
+    excludedUserIds: [],
+    renameStyle: FamilyRenameStyle.Number,
   },
   integrityChecks: {
     untrackedFiles: {

@@ -173,6 +173,7 @@ export class MockData {
   readonly futoBackupsFeatures = payload.futoBackupsFeatures();
   readonly aboutInfo = payload.aboutInfo();
   readonly storage = payload.storage();
+  readonly familyStatus = payload.familyStatus();
   readonly versionHistory = payload.versionHistory();
   readonly mediaTypes = payload.mediaTypes();
   adminConfig = payload.adminConfig();

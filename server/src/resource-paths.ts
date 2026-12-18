@@ -40,6 +40,8 @@ export const Resource = {
 
   faces: () => '/faces',
 
+  family: () => '/family',
+
   jobs: () => '/jobs',
 
   libraries: () => '/libraries',

@@ -261,11 +261,12 @@ export const getAssetActions = (
 ) => {
   const sharedLink = getSharedLink();
   const authUser = authManager.authenticated ? authManager.user : undefined;
-  const isOwner = !!(authUser && authUser.id === asset.ownerId);
+  const isOwner = !!authUser && authManager.canManageAsset(asset.ownerId);
+  const isFamilyAsset = authManager.isFamilyAsset(asset.ownerId);
   const isAlbumOwner = !!(authUser && authUser.id === album?.albumUsers.at(0)?.user.id);
   const smartSearchEnabled = !!authUser && readPreloadedQuery(getUserConfigQuery()).machineLearning.clip.enabled;
   const isLocked = asset.visibility === AssetVisibility.Locked;
-  const isDeletePermanent = asset.isTrashed || !featureFlagsManager.value.trash;
+  const isDeletePermanent = asset.isTrashed || !featureFlagsManager.value.trash || isFamilyAsset;
 
   const Share: ActionItem = {
     title: $t('share'),
@@ -454,7 +455,7 @@ export const getAssetActions = (
   const Archive: ActionItem = {
     title: $t('to_archive'),
     icon: mdiArchiveArrowDownOutline,
-    $if: () => !sharedLink && isOwner && !isLocked && !asset.isArchived,
+    $if: () => !sharedLink && isOwner && !isFamilyAsset && !isLocked && !asset.isArchived,
     onAction: () => handleArchive(asset),
     shortcuts: [{ key: 'a', shift: true }],
   };
@@ -462,7 +463,7 @@ export const getAssetActions = (
   const Unarchive: ActionItem = {
     title: $t('unarchive'),
     icon: mdiArchiveArrowUpOutline,
-    $if: () => !sharedLink && isOwner && !isLocked && asset.isArchived,
+    $if: () => !sharedLink && isOwner && !isFamilyAsset && !isLocked && asset.isArchived,
     onAction: () => handleUnarchive(asset),
     shortcuts: [{ key: 'a', shift: true }],
   };
@@ -470,14 +471,14 @@ export const getAssetActions = (
   const Lock: ActionItem = {
     title: $t('move_to_locked_folder'),
     icon: mdiLockOutline,
-    $if: () => !sharedLink && isOwner && !asset.isTrashed && !isLocked,
+    $if: () => !sharedLink && isOwner && !isFamilyAsset && !asset.isTrashed && !isLocked,
     onAction: () => handleToggleLocked(asset),
   };
 
   const Unlock: ActionItem = {
     title: $t('move_off_locked_folder'),
     icon: mdiLockOpenVariantOutline,
-    $if: () => !sharedLink && isOwner && !asset.isTrashed && isLocked,
+    $if: () => !sharedLink && isOwner && !isFamilyAsset && !asset.isTrashed && isLocked,
     onAction: () => handleToggleLocked(asset),
   };
 

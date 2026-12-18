@@ -26,6 +26,7 @@ import {
   JobStatus,
   LibraryChange,
   QueueName,
+  SystemMetadataKey,
 } from 'src/enum.js';
 import type { LibraryScanAsset } from 'src/repositories/asset.repository.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
@@ -381,6 +382,12 @@ export class LibraryService extends BaseService {
       return JobStatus.Failed;
     }
 
+    const familyLibrary = await this.systemMetadataRepository.get(SystemMetadataKey.FamilyLibrary);
+    if (familyLibrary?.libraryId === library.id) {
+      this.logger.debug(`Library ${library.id} is the Family library, the family folder sync adds its files`);
+      return JobStatus.Skipped;
+    }
+
     const assetImports: Insertable<AssetTable>[] = [];
     await Promise.all(
       job.paths.map(async (path) => {
@@ -481,6 +488,11 @@ export class LibraryService extends BaseService {
 
   async delete(id: string) {
     await this.findOrFail(id);
+
+    const familyLibrary = await this.systemMetadataRepository.get(SystemMetadataKey.FamilyLibrary);
+    if (familyLibrary?.libraryId === id) {
+      throw new BadRequestException('The Family library is used by the family folder and cannot be deleted');
+    }
 
     await this.libraryRepository.softDelete(id);
     this.resourceRepository.send({

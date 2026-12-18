@@ -1,6 +1,7 @@
 import { createZodDto } from '@immich/nestjs-standard-schema/zod';
 import { CronExpression } from '@nestjs/schedule';
 import { validateCronExpression } from 'cron';
+import { isAbsolute } from 'node:path';
 import z from 'zod';
 import {
   AudioCodec,
@@ -11,6 +12,8 @@ import {
   ColorspaceSchema,
   ConfigSourceSchema,
   ConfigVisibility,
+  FamilyRenameStyle,
+  FamilyRenameStyleSchema,
   HlsVideoResolution,
   HlsVideoResolutionSchema,
   ImageEffort,
@@ -202,6 +205,18 @@ const AdminConfigSchemaWithVisibility = z
       )
       .meta({ id: 'AdminConfigUploadDto' }),
     ffmpeg: AdminConfigFFmpegSchema,
+    family: z
+      .object({
+        enabled: configBool.describe('Whether photos are copied to the family folder').meta({ visibility: User }),
+        folder: z
+          .string()
+          .refine((value) => isAbsolute(value), 'Family folder must be an absolute path')
+          .describe('Absolute path of the family folder inside the server container'),
+        intervalDays: z.int().min(1).max(365).describe('Number of days between automatic family folder syncs'),
+        excludedUserIds: z.array(z.uuid()).describe('Users whose photos are not copied to the family folder'),
+        renameStyle: FamilyRenameStyleSchema,
+      })
+      .meta({ id: 'AdminConfigFamilyDto' }),
     integrityChecks: z
       .object({
         missingFiles: AdminConfigIntegrityJobSchema,
@@ -730,6 +745,13 @@ export const defaults = Object.freeze<SystemConfig>({
       videoCodecs: [VideoCodec.H264, VideoCodec.Hevc],
       resolutions: [HlsVideoResolution.p480, HlsVideoResolution.p720, HlsVideoResolution.p1080],
     },
+  },
+  family: {
+    enabled: false,
+    folder: '/family',
+    intervalDays: 30,
+    excludedUserIds: [],
+    renameStyle: FamilyRenameStyle.Number,
   },
   integrityChecks: {
     missingFiles: {

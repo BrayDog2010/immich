@@ -315,6 +315,7 @@ export type JobItem =
 
   // Backups
   | { name: JobName.DatabaseBackup; data?: IBaseJob }
+  | { name: JobName.FamilySync; data?: IBaseJob }
 
   // Transcoding
   | { name: JobName.AssetEncodeVideoQueueAll; data: IBaseJob }
@@ -515,6 +516,19 @@ export type MemoriesState = {
 };
 export type MediaLocation = { location: string };
 
+export interface FamilySyncState {
+  lastSyncAt?: string;
+  copied?: number;
+  skipped?: number;
+  failed?: number;
+  error?: string;
+}
+
+export interface FamilyLibraryState {
+  userId: string;
+  libraryId: string;
+}
+
 export interface SystemMetadata extends Record<SystemMetadataKey, Record<string, any>> {
   [SystemMetadataKey.AdminOnboarding]: { isOnboarded: boolean };
   [SystemMetadataKey.FacialRecognitionState]: { lastRun?: string };
@@ -528,6 +542,8 @@ export interface SystemMetadata extends Record<SystemMetadataKey, Record<string,
   [SystemMetadataKey.VersionCheckState]: VersionCheckMetadata;
   [SystemMetadataKey.MemoriesState]: MemoriesState;
   [SystemMetadataKey.IntegrityChecksumCheckpoint]: { date?: string };
+  [SystemMetadataKey.FamilySyncState]: FamilySyncState;
+  [SystemMetadataKey.FamilyLibrary]: FamilyLibraryState;
 }
 
 export type UserPreferences = {

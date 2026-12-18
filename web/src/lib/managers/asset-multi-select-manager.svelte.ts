@@ -21,14 +21,14 @@ export class AssetMultiSelectManager {
 
   assets = $derived(Array.from(this.#selectedMap.values()));
   ownedAssets = $derived(
-    authManager.authenticated ? this.assets.filter((asset) => asset.ownerId === authManager.user.id) : this.assets,
+    authManager.authenticated ? this.assets.filter((asset) => authManager.canManageAsset(asset.ownerId)) : this.assets,
   );
 
   isAllTrashed = $derived(this.assets.every((asset) => asset.isTrashed));
   isAllArchived = $derived(this.assets.every((asset) => asset.visibility === AssetVisibility.Archive));
   isAllFavorite = $derived(this.assets.every((asset) => asset.isFavorite));
   isAllUserOwned = $derived(
-    authManager.authenticated && this.assets.every((asset) => asset.ownerId === authManager.user.id),
+    authManager.authenticated && this.assets.every((asset) => authManager.canManageAsset(asset.ownerId)),
   );
 
   #unsubscribe?: () => void;
@@ -46,7 +46,7 @@ export class AssetMultiSelectManager {
 
   getOwnedAssets() {
     return authManager.authenticated
-      ? this.assets.filter((asset) => asset.ownerId === authManager.user.id)
+      ? this.assets.filter((asset) => authManager.canManageAsset(asset.ownerId))
       : this.assets;
   }
 

@@ -47,7 +47,7 @@
     setPlayOriginalVideo,
   }: Props = $props();
 
-  const isOwner = $derived(authManager.authenticated && asset.ownerId === authManager.user.id);
+  const isOwner = $derived(authManager.canManageAsset(asset.ownerId));
 
   const { Cast } = $derived(getGlobalActions($t));
 

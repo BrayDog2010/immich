@@ -95,6 +95,10 @@ export class StorageRepository {
     return fs.writeFile(filepath, buffer, { flag: 'r+' });
   }
 
+  link(source: string, target: string) {
+    return fs.link(source, target);
+  }
+
   rename(source: string, target: string) {
     return fs.rename(source, target);
   }

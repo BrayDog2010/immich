@@ -91,6 +91,7 @@ export const Route = {
   // photos
   photos: (params?: { at?: string }) => '/photos' + asQueryString(params),
   viewAsset: ({ id }: { id: string }) => `/photos/${id}`,
+  family: () => '/family',
   archive: () => '/archive',
   favorites: () => '/favorites',
   locked: () => '/locked',

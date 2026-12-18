@@ -20,6 +20,7 @@
     mdiFolderOutline,
     mdiHeart,
     mdiHeartOutline,
+    mdiHomeHeart,
     mdiImageAlbum,
     mdiImageMultiple,
     mdiImageMultipleOutline,
@@ -45,6 +46,10 @@
 
 <Sidebar ariaLabel={$t('primary')}>
   <NavbarItem title={$t('photos')} href={Route.photos()} icon={mdiImageMultipleOutline} activeIcon={mdiImageMultiple} />
+
+  {#if config.family.enabled}
+    <NavbarItem title={$t('family')} href={Route.family()} icon={mdiHomeHeart} />
+  {/if}
 
   <NavbarItem title={$t('explore')} href={Route.explore()} icon={mdiMagnify} />
 

@@ -3,6 +3,7 @@ import { logoutMutation } from '#lib/queries/auth.query.ts';
 import { executeMutation, queryClient } from '#lib/queries/client.ts';
 import { getAdminConfigQuery } from '#lib/queries/config-admin.query.ts';
 import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
+import { getFamilyStatusQuery } from '#lib/queries/family.query.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
 import { getAboutInfoQuery } from '#lib/queries/server-info.query.ts';
 import { getMyPreferencesQuery, getMyUserQuery } from '#lib/queries/user.query.ts';
@@ -20,7 +21,9 @@ class AuthManager {
 
   #cacheVersion = $state(0);
   #trackedQueryHashes = new Set(
-    [QueryKeys.myUser(), QueryKeys.myPreferences(), QueryKeys.serverAbout()].map((queryKey) => hashKey(queryKey)),
+    [QueryKeys.myUser(), QueryKeys.myPreferences(), QueryKeys.serverAbout(), QueryKeys.family()].map((queryKey) =>
+      hashKey(queryKey),
+    ),
   );
 
   get #user() {
@@ -31,6 +34,20 @@ class AuthManager {
   get #preferences() {
     void this.#cacheVersion;
     return queryClient.getQueryData(getMyPreferencesQuery().queryKey);
+  }
+
+  get #familyAccountId() {
+    void this.#cacheVersion;
+    return queryClient.getQueryData(getFamilyStatusQuery().queryKey)?.accountId ?? null;
+  }
+
+  isFamilyAsset(ownerId: string) {
+    const familyAccountId = this.#familyAccountId;
+    return !!familyAccountId && ownerId === familyAccountId;
+  }
+
+  canManageAsset(ownerId: string) {
+    return this.authenticated && (ownerId === this.user.id || (this.user.isAdmin && this.isFamilyAsset(ownerId)));
   }
 
   get isPurchased() {
@@ -85,7 +102,10 @@ class AuthManager {
         queryClient.query(getUserConfigQuery()),
       ]);
       if (user.isAdmin) {
-        await queryClient.query(getAdminConfigQuery());
+        await Promise.all([
+          queryClient.query(getAdminConfigQuery()),
+          queryClient.query(getFamilyStatusQuery()).catch(() => {}),
+        ]);
       }
 
       if (!user.license?.activatedAt) {

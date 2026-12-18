@@ -165,6 +165,17 @@ describe(UserAdminService.name, () => {
       await expect(sut.delete(authStub.admin, userStub.admin.id, {})).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it('should not delete the Family account', async () => {
+      const family = UserFactory.create({ isAdmin: false, email: 'family@immich.invalid' });
+      mocks.user.get.mockResolvedValue(family);
+      mocks.systemMetadata.get.mockResolvedValue({ userId: family.id, libraryId: 'family-library-id' });
+
+      await expect(sut.delete(authStub.admin, family.id, {})).rejects.toThrow(
+        'The Family account is used by the family folder and cannot be deleted',
+      );
+      expect(mocks.user.update).not.toHaveBeenCalled();
+    });
+
     it('should not allow deleting own account', async () => {
       const user = UserFactory.create({ isAdmin: false });
       const auth = AuthFactory.create(user);

@@ -285,6 +285,9 @@ export class JobRepository {
       case JobName.DatabaseBackup: {
         return { deduplication: { id: JobName.DatabaseBackup } };
       }
+      case JobName.FamilySync: {
+        return { deduplication: { id: JobName.FamilySync } };
+      }
       default: {
         return null;
       }

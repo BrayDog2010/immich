@@ -3,7 +3,7 @@ import { sql, type Kysely, type NotNull } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { PersonUserRole } from 'src/dtos/person.dto.js';
-import { AlbumUserRole, AssetVisibility } from 'src/enum.js';
+import { AlbumUserRole, AssetVisibility, SystemMetadataKey } from 'src/enum.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { DB } from 'src/schema/index.js';
 import { asUuid } from 'src/utils/database.js';
@@ -228,6 +228,28 @@ class AssetAccess {
       .then((assets) => new Set(assets.map((asset) => asset.id)));
   }
 
+  @GenerateSql({ params: [DummyValue.UUID_SET] })
+  @ChunkedSet()
+  async checkFamilyAccess(assetIds: Set<string>) {
+    if (assetIds.size === 0) {
+      return new Set<string>();
+    }
+
+    return this.db
+      .selectFrom('asset')
+      .select('asset.id')
+      .where('asset.id', 'in', [...assetIds])
+      .where('asset.deletedAt', 'is', null)
+      .where('asset.ownerId', '=', (eb) =>
+        eb
+          .selectFrom('system_metadata')
+          .select(sql<string>`(system_metadata.value->>'userId')::uuid`.as('userId'))
+          .where('system_metadata.key', '=', sql.lit(SystemMetadataKey.FamilyLibrary)),
+      )
+      .execute()
+      .then((assets) => new Set(assets.map((asset) => asset.id)));
+  }
+
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID_SET] })
   @ChunkedSet({ paramIndex: 1 })
   async checkSharedLinkAccess(sharedLinkId: string, assetIds: Set<string>) {
@@ -415,6 +437,21 @@ class StackAccess {
 
 class TimelineAccess {
   constructor(private db: Kysely<DB>) {}
+
+  @GenerateSql({ params: [DummyValue.UUID_SET] })
+  async checkFamilyAccess(userIds: Set<string>) {
+    if (userIds.size === 0) {
+      return new Set<string>();
+    }
+
+    const family = await this.db
+      .selectFrom('system_metadata')
+      .select(sql<string>`system_metadata.value->>'userId'`.as('userId'))
+      .where('system_metadata.key', '=', sql.lit(SystemMetadataKey.FamilyLibrary))
+      .executeTakeFirst();
+
+    return family && userIds.has(family.userId) ? new Set([family.userId]) : new Set<string>();
+  }
 
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID_SET] })
   @ChunkedSet({ paramIndex: 1 })

@@ -7644,6 +7644,51 @@
         "x-immich-state": "Stable"
       }
     },
+    "/family": {
+      "get": {
+        "description": "Get the family folder sync schedule, the result of the last sync, and whether your photos are included.",
+        "operationId": "getFamilyStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get family folder status",
+        "tags": [
+          "Family"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Alpha",
+            "version": "v4"
+          }
+        ],
+        "x-immich-state": "Alpha"
+      }
+    },
     "/jobs": {
       "get": {
         "deprecated": true,
@@ -19901,6 +19946,10 @@
       "name": "Faces"
     },
     {
+      "description": "The family folder is a folder on disk that collects a copy of the photos and videos of every family member, except the people an admin blocks.",
+      "name": "Family"
+    },
+    {
       "description": "Endpoints for viewing and managing integrity reports.",
       "name": "Integrity (admin)"
     },
@@ -20246,6 +20295,9 @@
           "backup": {
             "$ref": "#/components/schemas/AdminConfigBackupsDto"
           },
+          "family": {
+            "$ref": "#/components/schemas/AdminConfigFamilyDto"
+          },
           "ffmpeg": {
             "$ref": "#/components/schemas/AdminConfigFFmpegDto"
           },
@@ -20318,6 +20370,7 @@
         },
         "required": [
           "backup",
+          "family",
           "ffmpeg",
           "image",
           "integrityChecks",
@@ -20570,6 +20623,44 @@
           "minFaces",
           "minScore",
           "modelName"
+        ],
+        "type": "object"
+      },
+      "AdminConfigFamilyDto": {
+        "properties": {
+          "enabled": {
+            "description": "Whether photos are copied to the family folder",
+            "type": "boolean"
+          },
+          "excludedUserIds": {
+            "description": "Users whose photos are not copied to the family folder",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "folder": {
+            "description": "Absolute path of the family folder inside the server container",
+            "type": "string"
+          },
+          "intervalDays": {
+            "description": "Number of days between automatic family folder syncs",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "renameStyle": {
+            "$ref": "#/components/schemas/FamilyRenameStyle"
+          }
+        },
+        "required": [
+          "enabled",
+          "excludedUserIds",
+          "folder",
+          "intervalDays",
+          "renameStyle"
         ],
         "type": "object"
       },
@@ -24665,6 +24756,92 @@
         ],
         "type": "object"
       },
+      "FamilyRenameStyle": {
+        "description": "What is added to the name of a copy whose name is already taken in the family folder",
+        "enum": [
+          "number",
+          "letter",
+          "time"
+        ],
+        "type": "string"
+      },
+      "FamilyStatusResponseDto": {
+        "properties": {
+          "accountId": {
+            "description": "ID of the Family account whose photos the Family page shows",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "copied": {
+            "description": "Number of files the last sync copied",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Whether photos are copied to the family folder",
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why the last sync could not run",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failed": {
+            "description": "Number of files the last sync could not copy",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "intervalDays": {
+            "description": "Number of days between automatic syncs",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "isIncluded": {
+            "description": "Whether the photos of the current user are copied to the family folder",
+            "type": "boolean"
+          },
+          "lastSyncAt": {
+            "description": "When the last successful sync started",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextSyncAt": {
+            "description": "When the next automatic sync is due",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "description": "Number of files the last sync skipped because they were already copied",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accountId",
+          "copied",
+          "enabled",
+          "error",
+          "failed",
+          "intervalDays",
+          "isIncluded",
+          "lastSyncAt",
+          "nextSyncAt",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "FoldersResponse": {
         "properties": {
           "enabled": {
@@ -24900,6 +25077,7 @@
           "DatabaseBackup",
           "FacialRecognitionQueueAll",
           "FacialRecognition",
+          "FamilySync",
           "FileDelete",
           "FileMigrationQueueAll",
           "LibraryDeleteCheck",
@@ -25314,6 +25492,7 @@
           "memory-cleanup",
           "memory-create",
           "backup-database",
+          "family-sync",
           "integrity-missing-files",
           "integrity-untracked-files",
           "integrity-checksum-mismatch",
@@ -36310,6 +36489,9 @@
       "UserConfigDto": {
         "description": "Configuration properties that are visible to a logged user",
         "properties": {
+          "family": {
+            "$ref": "#/components/schemas/UserConfigFamilyDto"
+          },
           "ffmpeg": {
             "$ref": "#/components/schemas/UserConfigFFmpegDto"
           },
@@ -36348,6 +36530,7 @@
           }
         },
         "required": [
+          "family",
           "ffmpeg",
           "image",
           "machineLearning",
@@ -36430,6 +36613,18 @@
         "required": [
           "enabled",
           "minFaces"
+        ],
+        "type": "object"
+      },
+      "UserConfigFamilyDto": {
+        "properties": {
+          "enabled": {
+            "description": "Whether photos are copied to the family folder",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       },

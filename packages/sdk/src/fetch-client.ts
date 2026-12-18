@@ -65,6 +65,17 @@ export type AdminConfigDatabaseBackupDto = {
 export type AdminConfigBackupsDto = {
     database: AdminConfigDatabaseBackupDto;
 };
+export type AdminConfigFamilyDto = {
+    /** Whether photos are copied to the family folder */
+    enabled: boolean;
+    /** Users whose photos are not copied to the family folder */
+    excludedUserIds: string[];
+    /** Absolute path of the family folder inside the server container */
+    folder: string;
+    /** Number of days between automatic family folder syncs */
+    intervalDays: number;
+    renameStyle: FamilyRenameStyle;
+};
 export type AdminConfigFFmpegRealtimeDto = {
     /** Enable real-time HLS transcoding (alpha) */
     enabled: boolean;
@@ -447,6 +458,7 @@ export type AdminConfigUserDto = {
 };
 export type AdminConfigDto = {
     backup: AdminConfigBackupsDto;
+    family: AdminConfigFamilyDto;
     ffmpeg: AdminConfigFFmpegDto;
     image: AdminConfigImageDto;
     integrityChecks: AdminConfigIntegrityChecksDto;
@@ -1683,6 +1695,10 @@ export type ClusterGroupRequestCreateDto = {
     /** User to invite into the cluster group */
     userId: string;
 };
+export type UserConfigFamilyDto = {
+    /** Whether photos are copied to the family folder */
+    enabled: boolean;
+};
 export type UserConfigFFmpegRealtimeDto = {
     /** Enable real-time HLS transcoding (alpha) */
     enabled: boolean;
@@ -1794,6 +1810,7 @@ export type UserConfigUserDto = {
     deleteDelay: number;
 };
 export type UserConfigDto = {
+    family: UserConfigFamilyDto;
     ffmpeg: UserConfigFFmpegDto;
     image: UserConfigImageDto;
     machineLearning: UserConfigMachineLearningDto;
@@ -1901,6 +1918,28 @@ export type AssetFaceDeleteDto = {
 export type FaceDto = {
     /** Face ID */
     id: string;
+};
+export type FamilyStatusResponseDto = {
+    /** ID of the Family account whose photos the Family page shows */
+    accountId: string | null;
+    /** Number of files the last sync copied */
+    copied: number;
+    /** Whether photos are copied to the family folder */
+    enabled: boolean;
+    /** Why the last sync could not run */
+    error: string | null;
+    /** Number of files the last sync could not copy */
+    failed: number;
+    /** Number of days between automatic syncs */
+    intervalDays: number;
+    /** Whether the photos of the current user are copied to the family folder */
+    isIncluded: boolean;
+    /** When the last successful sync started */
+    lastSyncAt: string | null;
+    /** When the next automatic sync is due */
+    nextSyncAt: string | null;
+    /** Number of files the last sync skipped because they were already copied */
+    skipped: number;
 };
 export type QueueStatisticsDto = {
     /** Number of active jobs */
@@ -5903,6 +5942,17 @@ export function reassignFacesById({ id, faceDto }: {
     })));
 }
 /**
+ * Get family folder status
+ */
+export function getFamilyStatus(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FamilyStatusResponseDto;
+    }>("/family", {
+        ...opts
+    }));
+}
+/**
  * Retrieve queue counts and status
  */
 export function getQueuesLegacy(opts?: Oazapfts.RequestOpts) {
@@ -8601,6 +8651,11 @@ export enum UserAvatarColor {
     Gray = "gray",
     Amber = "amber"
 }
+export enum FamilyRenameStyle {
+    Number = "number",
+    Letter = "letter",
+    Time = "time"
+}
 export enum TranscodeHWAccel {
     Nvenc = "nvenc",
     Qsv = "qsv",
@@ -9001,6 +9056,7 @@ export enum ManualJobName {
     MemoryCleanup = "memory-cleanup",
     MemoryCreate = "memory-create",
     BackupDatabase = "backup-database",
+    FamilySync = "family-sync",
     IntegrityMissingFiles = "integrity-missing-files",
     IntegrityUntrackedFiles = "integrity-untracked-files",
     IntegrityChecksumMismatch = "integrity-checksum-mismatch",
@@ -9098,6 +9154,7 @@ export enum JobName {
     DatabaseBackup = "DatabaseBackup",
     FacialRecognitionQueueAll = "FacialRecognitionQueueAll",
     FacialRecognition = "FacialRecognition",
+    FamilySync = "FamilySync",
     FileDelete = "FileDelete",
     FileMigrationQueueAll = "FileMigrationQueueAll",
     LibraryDeleteCheck = "LibraryDeleteCheck",

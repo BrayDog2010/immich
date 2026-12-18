@@ -17,6 +17,7 @@
     mdiFileCheckOutline,
     mdiFileDocumentOutline,
     mdiFolderOutline,
+    mdiHomeHeart,
     mdiImageOutline,
     mdiLockOutline,
     mdiMapMarkerOutline,
@@ -34,6 +35,7 @@
   import AuthSettings from './AuthSettings.svelte';
   import BackupSettings from './BackupSettings.svelte';
   import FFmpegSettings from './FFmpegSettings.svelte';
+  import FamilySettings from './FamilySettings.svelte';
   import ImageSettings from './ImageSettings.svelte';
   import IntegrityChecksSettings from './IntegrityChecksSettings.svelte';
   import JobSettings from './JobSettings.svelte';
@@ -79,6 +81,13 @@
       subtitle: $t('admin.backup_settings_description'),
       key: 'backup',
       icon: mdiBackupRestore,
+    },
+    {
+      component: FamilySettings,
+      title: $t('admin.family_settings'),
+      subtitle: $t('admin.family_settings_description'),
+      key: 'family',
+      icon: mdiHomeHeart,
     },
     {
       component: ImageSettings,

@@ -241,9 +241,33 @@ describe(LibraryService.name, () => {
 
       expect(mocks.asset.createAll.mock.calls).toEqual([]);
     });
+
+    it('should leave new files in the Family library to the family folder sync', async () => {
+      const library = factory.library();
+      mocks.library.get.mockResolvedValue(library);
+      mocks.systemMetadata.get.mockResolvedValue({ userId: library.ownerId, libraryId: library.id });
+
+      await expect(
+        sut.handleSyncFiles({ libraryId: library.id, paths: ['/family/2024/05/IMG_0001.JPG'] }),
+      ).resolves.toBe(JobStatus.Skipped);
+
+      expect(mocks.asset.createAll).not.toHaveBeenCalled();
+      expect(mocks.job.queueAll).not.toHaveBeenCalled();
+    });
   });
 
   describe('delete', () => {
+    it('should not delete the Family library', async () => {
+      const library = factory.library();
+      mocks.library.get.mockResolvedValue(library);
+      mocks.systemMetadata.get.mockResolvedValue({ userId: library.ownerId, libraryId: library.id });
+
+      await expect(sut.delete(library.id)).rejects.toThrow(
+        'The Family library is used by the family folder and cannot be deleted',
+      );
+      expect(mocks.library.softDelete).not.toHaveBeenCalled();
+    });
+
     it('should delete a library', async () => {
       const library = factory.library();
 

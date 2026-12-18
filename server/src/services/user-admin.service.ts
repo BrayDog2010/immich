@@ -17,7 +17,7 @@ import {
   UserAdminUpdateDto,
   mapUserAdmin,
 } from 'src/dtos/user.dto.js';
-import { JobName, UserMetadataKey, UserStatus } from 'src/enum.js';
+import { JobName, SystemMetadataKey, UserMetadataKey, UserStatus } from 'src/enum.js';
 import { UserFindOptions } from 'src/repositories/user.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
@@ -111,6 +111,11 @@ export class UserAdminService extends BaseService {
     await this.findOrFail(id, {});
     if (auth.user.id === id) {
       throw new ForbiddenException('Cannot delete your own account');
+    }
+
+    const familyLibrary = await this.systemMetadataRepository.get(SystemMetadataKey.FamilyLibrary);
+    if (familyLibrary?.userId === id) {
+      throw new BadRequestException('The Family account is used by the family folder and cannot be deleted');
     }
 
     const ownedAlbums = await this.albumRepository.getAll(id, { isOwned: true });

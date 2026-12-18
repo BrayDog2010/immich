@@ -400,6 +400,60 @@ export class AssetJobRepository {
     return this.storageTemplateAssetQuery().where('asset.visibility', '!=', AssetVisibility.Hidden).stream();
   }
 
+  @GenerateSql({ params: [[DummyValue.UUID]], stream: true })
+  streamForFamilySync(ownerIds: string[]) {
+    return this.db
+      .selectFrom('asset')
+      .leftJoin('asset as motion', (join) =>
+        join.onRef('motion.id', '=', 'asset.livePhotoVideoId').on('motion.deletedAt', 'is', null),
+      )
+      .select([
+        'asset.id',
+        'asset.ownerId',
+        'asset.checksum',
+        'asset.originalPath',
+        'asset.originalFileName',
+        'asset.localDateTime',
+        'asset.fileModifiedAt',
+        'motion.id as motionId',
+        'motion.checksum as motionChecksum',
+        'motion.originalPath as motionOriginalPath',
+        'motion.originalFileName as motionOriginalFileName',
+        'motion.fileModifiedAt as motionFileModifiedAt',
+      ])
+      .where('asset.ownerId', 'in', ownerIds)
+      .where('asset.deletedAt', 'is', null)
+      .where('asset.isOffline', '=', false)
+      .where('asset.visibility', 'in', [AssetVisibility.Timeline, AssetVisibility.Archive])
+      .orderBy('asset.createdAt', 'asc')
+      .stream();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getForFamilyLibrary(libraryId: string) {
+    return this.db
+      .selectFrom('asset')
+      .select(['asset.id', 'asset.originalPath', 'asset.livePhotoVideoId'])
+      .where('asset.libraryId', '=', libraryId)
+      .execute();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getFilesForFamilyLibrary(assetId: string) {
+    return this.db
+      .selectFrom('asset_file')
+      .select(['asset_file.type', 'asset_file.path', 'asset_file.isProgressive', 'asset_file.isTransparent'])
+      .where('asset_file.assetId', '=', assetId)
+      .where('asset_file.isEdited', '=', false)
+      .where('asset_file.type', 'in', [
+        AssetFileType.Thumbnail,
+        AssetFileType.Preview,
+        AssetFileType.FullSize,
+        AssetFileType.EncodedVideo,
+      ])
+      .execute();
+  }
+
   @GenerateSql({ params: [DummyValue.DATE], stream: true })
   streamForDeletedJob(trashedBefore: Date) {
     return this.db.selectFrom('asset').select(['id']).where('asset.deletedAt', '<=', trashedBefore).stream();

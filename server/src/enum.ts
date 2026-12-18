@@ -408,6 +408,8 @@ export enum SystemMetadataKey {
   VersionCheckState = 'version-check-state',
   License = 'license',
   IntegrityChecksumCheckpoint = 'integrity-checksum-checkpoint',
+  FamilySyncState = 'family-sync-state',
+  FamilyLibrary = 'family-library',
 }
 
 export enum UserMetadataKey {
@@ -500,6 +502,7 @@ export enum ManualJobName {
   MemoryCleanup = 'memory-cleanup',
   MemoryCreate = 'memory-create',
   BackupDatabase = 'backup-database',
+  FamilySync = 'family-sync',
   IntegrityMissingFiles = `integrity-missing-files`,
   IntegrityUntrackedFiles = `integrity-untracked-files`,
   IntegrityChecksumFiles = `integrity-checksum-mismatch`,
@@ -512,6 +515,17 @@ export enum ManualJobName {
 }
 
 export const ManualJobNameSchema = z.enum(ManualJobName).describe('Manual job name').meta({ id: 'ManualJobName' });
+
+export enum FamilyRenameStyle {
+  Number = 'number',
+  Letter = 'letter',
+  Time = 'time',
+}
+
+export const FamilyRenameStyleSchema = z
+  .enum(FamilyRenameStyle)
+  .describe('What is added to the name of a copy whose name is already taken in the family folder')
+  .meta({ id: 'FamilyRenameStyle' });
 
 export enum AssetPathType {
   Original = 'original',
@@ -943,6 +957,7 @@ export enum JobName {
   FacialRecognitionQueueAll = 'FacialRecognitionQueueAll',
   FacialRecognition = 'FacialRecognition',
 
+  FamilySync = 'FamilySync',
   FileDelete = 'FileDelete',
   FileMigrationQueueAll = 'FileMigrationQueueAll',
 
@@ -1065,6 +1080,7 @@ export enum DatabaseLock {
   HlsSessionCleanup = 850,
   FacialRecognition = 900,
   DuplicateDetection = 1000,
+  FamilySync = 1100,
 }
 
 export enum MaintenanceAction {
@@ -1300,6 +1316,7 @@ export enum ApiTag {
   Download = 'Download',
   Duplicates = 'Duplicates',
   Faces = 'Faces',
+  Family = 'Family',
   Integrity = 'Integrity (admin)',
   Jobs = 'Jobs',
   Libraries = 'Libraries',

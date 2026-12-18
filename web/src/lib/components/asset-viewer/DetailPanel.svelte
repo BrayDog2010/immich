@@ -42,7 +42,7 @@
 
   let { asset, assetFaces, currentAlbum = null }: Props = $props();
 
-  let isOwner = $derived(authManager.authenticated && authManager.user.id === asset.ownerId);
+  let isOwner = $derived(authManager.canManageAsset(asset.ownerId));
   let latlng = $derived(
     (() => {
       const lat = asset.exifInfo?.latitude;

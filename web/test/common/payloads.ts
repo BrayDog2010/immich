@@ -9,6 +9,7 @@ import {
   AudioCodec,
   CQMode,
   Colorspace,
+  FamilyRenameStyle,
   ImageEffort,
   ImageFormat,
   LogLevel,
@@ -51,7 +52,22 @@ const publicConfig = (overrides: Partial<ResponseOf<'getPublicConfig'>> = {}): R
   ...overrides,
 });
 
+const familyStatus = (overrides: Partial<ResponseOf<'getFamilyStatus'>> = {}): ResponseOf<'getFamilyStatus'> => ({
+  enabled: false,
+  intervalDays: 30,
+  isIncluded: true,
+  lastSyncAt: null,
+  nextSyncAt: null,
+  copied: 0,
+  skipped: 0,
+  failed: 0,
+  error: null,
+  accountId: null,
+  ...overrides,
+});
+
 const userConfig = (overrides: Partial<ResponseOf<'getUserConfig'>> = {}): ResponseOf<'getUserConfig'> => ({
+  family: { enabled: false },
   ffmpeg: {
     realtime: { enabled: false, videoCodecs: [VideoCodec.H264, VideoCodec.Hevc], resolutions: [480, 720, 1080] },
   },
@@ -170,6 +186,13 @@ const versionHistory = (): ResponseOf<'getVersionHistory'> => [
 
 const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): ResponseOf<'getAdminConfig'> => ({
   backup: { database: { enabled: true, cronExpression: '0 02 * * *', keepLastAmount: 14 } },
+  family: {
+    enabled: false,
+    folder: '/family',
+    intervalDays: 30,
+    excludedUserIds: [],
+    renameStyle: FamilyRenameStyle.Number,
+  },
   upload: { maxSize: null, minSize: 1, maxAppendSize: null, minAppendSize: null, maxAge: 259_200 },
   ffmpeg: {
     crf: 23,
@@ -357,6 +380,7 @@ export const payload = {
   serverConfig,
   publicConfig,
   userConfig,
+  familyStatus,
   serverFeatures,
   aboutInfo,
   storage,

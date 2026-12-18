@@ -172,6 +172,21 @@ const checkSharedLinkAccess = async (
   }
 };
 
+const checkAssetOwnerAccess = async (
+  access: AccessRepository,
+  auth: AuthDto,
+  ids: Set<string>,
+  hasElevatedPermission = auth.session?.hasElevatedPermission,
+) => {
+  const isOwner = await access.asset.checkOwnerAccess(auth.user.id, ids, hasElevatedPermission);
+  if (!auth.user.isAdmin) {
+    return isOwner;
+  }
+
+  const isFamily = await access.asset.checkFamilyAccess(ids.difference(isOwner));
+  return isOwner.union(isFamily);
+};
+
 const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRequest): Promise<Set<string>> => {
   const { auth, permission, ids } = request;
 
@@ -189,17 +204,20 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
     }
 
     case Permission.AssetRead: {
-      const isOwner = await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      const isOwner = await checkAssetOwnerAccess(access, auth, ids);
       const isAlbum = await access.asset.checkAlbumAccess(auth.user.id, ids.difference(isOwner));
       const isPartner = await access.asset.checkPartnerAccess(
         auth.user.id,
         ids.difference(isOwner).difference(isAlbum),
       );
-      return isOwner.union(isAlbum).union(isPartner);
+      const isFamily = await access.asset.checkFamilyAccess(
+        ids.difference(isOwner).difference(isAlbum).difference(isPartner),
+      );
+      return isOwner.union(isAlbum).union(isPartner).union(isFamily);
     }
 
     case Permission.AssetShare: {
-      const isOwner = await access.asset.checkOwnerAccess(auth.user.id, ids, false);
+      const isOwner = await checkAssetOwnerAccess(access, auth, ids, false);
       const isAlbum = await access.asset.checkAlbumAccess(auth.user.id, ids.difference(isOwner));
       const isPartner = await access.asset.checkPartnerAccess(
         auth.user.id,
@@ -213,47 +231,53 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
     }
 
     case Permission.AssetView: {
-      const isOwner = await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      const isOwner = await checkAssetOwnerAccess(access, auth, ids);
       const isAlbum = await access.asset.checkAlbumAccess(auth.user.id, ids.difference(isOwner));
       const isPartner = await access.asset.checkPartnerAccess(
         auth.user.id,
         ids.difference(isOwner).difference(isAlbum),
       );
-      return isOwner.union(isAlbum).union(isPartner);
+      const isFamily = await access.asset.checkFamilyAccess(
+        ids.difference(isOwner).difference(isAlbum).difference(isPartner),
+      );
+      return isOwner.union(isAlbum).union(isPartner).union(isFamily);
     }
 
     case Permission.AssetDownload: {
-      const isOwner = await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      const isOwner = await checkAssetOwnerAccess(access, auth, ids);
       const isAlbum = await access.asset.checkAlbumAccess(auth.user.id, ids.difference(isOwner));
       const isPartner = await access.asset.checkPartnerAccess(
         auth.user.id,
         ids.difference(isOwner).difference(isAlbum),
       );
-      return isOwner.union(isAlbum).union(isPartner);
+      const isFamily = await access.asset.checkFamilyAccess(
+        ids.difference(isOwner).difference(isAlbum).difference(isPartner),
+      );
+      return isOwner.union(isAlbum).union(isPartner).union(isFamily);
     }
 
     case Permission.AssetUpdate: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      return await checkAssetOwnerAccess(access, auth, ids);
     }
 
     case Permission.AssetDelete: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      return await checkAssetOwnerAccess(access, auth, ids);
     }
 
     case Permission.AssetCopy: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      return await checkAssetOwnerAccess(access, auth, ids);
     }
 
     case Permission.AssetEditGet: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      return await checkAssetOwnerAccess(access, auth, ids);
     }
 
     case Permission.AssetEditCreate: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      return await checkAssetOwnerAccess(access, auth, ids);
     }
 
     case Permission.AssetEditDelete: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      return await checkAssetOwnerAccess(access, auth, ids);
     }
 
     case Permission.AssetFileRead:
@@ -362,7 +386,8 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
     case Permission.TimelineRead: {
       const isOwner = ids.has(auth.user.id) ? new Set([auth.user.id]) : new Set<string>();
       const isPartner = await access.timeline.checkPartnerAccess(auth.user.id, ids.difference(isOwner));
-      return isOwner.union(isPartner);
+      const isFamily = await access.timeline.checkFamilyAccess(ids.difference(isOwner).difference(isPartner));
+      return isOwner.union(isPartner).union(isFamily);
     }
 
     case Permission.TimelineDownload: {

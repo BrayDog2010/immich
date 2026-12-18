@@ -93,6 +93,8 @@ export const QueryKeys = {
   // faces
   faces: (...params: [IdParams?]) => ['faces', ...params],
 
+  family: () => ['family'],
+
   // jobs
   jobs: () => ['jobs'],
 

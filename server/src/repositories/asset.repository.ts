@@ -11,7 +11,7 @@ import {
   type Updateable,
 } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
-import { isEmpty, isUndefined, omitBy } from 'lodash-es';
+import { isEmpty, isUndefined, omit, omitBy } from 'lodash-es';
 import { InjectKysely } from 'nestjs-kysely';
 import { JOBS_LIBRARY_PAGINATION_SIZE } from 'src/constants.js';
 import { LockableProperty, Stack } from 'src/database.js';
@@ -25,6 +25,7 @@ import {
   AssetType,
   AssetVisibility,
   CalendarHeatmapType,
+  ChecksumAlgorithm,
 } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { AssetAudioTable, AssetKeyframeTable, AssetVideoTable } from 'src/schema/tables/asset-av.table.js';
@@ -175,6 +176,20 @@ const withBoundingBox = <T>(qb: SelectQueryBuilder<DB, 'asset' | 'asset_exif', T
 };
 
 export type LibraryScanAsset = Awaited<ReturnType<AssetRepository['getLibraryScanPage']>>[number];
+
+export type AssetLibraryClone = {
+  sourceId: string;
+  id: string;
+  ownerId: string;
+  libraryId: string;
+  originalPath: string;
+  fileModifiedAt: Date;
+  checksum: Buffer;
+  checksumAlgorithm: ChecksumAlgorithm;
+  visibility: AssetVisibility;
+  livePhotoVideoId: string | null;
+  files: { type: AssetFileType; path: string; isProgressive: boolean; isTransparent: boolean }[];
+};
 
 @Injectable()
 export class AssetRepository {
@@ -544,6 +559,137 @@ export class AssetRepository {
   }
 
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.STRING] })
+  async cloneIntoLibrary({ sourceId, files, ...asset }: AssetLibraryClone) {
+    await this.db.transaction().execute(async (tx) => {
+      const source = await tx
+        .selectFrom('asset')
+        .select([
+          'type',
+          'fileCreatedAt',
+          'localDateTime',
+          'duration',
+          'originalFileName',
+          'thumbhash',
+          'width',
+          'height',
+        ])
+        .where('id', '=', sourceId)
+        .executeTakeFirstOrThrow();
+
+      await tx
+        .insertInto('asset')
+        .values({ ...source, ...asset, isExternal: true })
+        .execute();
+
+      const exif = await tx.selectFrom('asset_exif').selectAll().where('assetId', '=', sourceId).executeTakeFirst();
+      if (exif) {
+        await tx
+          .insertInto('asset_exif')
+          .values({ ...omit(exif, ['updatedAt', 'updateId']), assetId: asset.id })
+          .execute();
+      }
+
+      await tx
+        .insertInto('asset_job_status')
+        .columns(['assetId', 'metadataExtractedAt', 'facesRecognizedAt', 'duplicatesDetectedAt', 'ocrAt'])
+        .expression((eb) =>
+          eb
+            .selectFrom('asset_job_status')
+            .select([
+              asUuid(asset.id).as('assetId'),
+              'metadataExtractedAt',
+              'facesRecognizedAt',
+              'duplicatesDetectedAt',
+              'ocrAt',
+            ])
+            .where('assetId', '=', sourceId),
+        )
+        .execute();
+
+      await tx
+        .insertInto('smart_search')
+        .columns(['assetId', 'embedding'])
+        .expression((eb) =>
+          eb
+            .selectFrom('smart_search')
+            .select([asUuid(asset.id).as('assetId'), 'embedding'])
+            .where('assetId', '=', sourceId),
+        )
+        .execute();
+
+      const ocr = await tx.selectFrom('asset_ocr').selectAll().where('assetId', '=', sourceId).execute();
+      if (ocr.length > 0) {
+        await tx
+          .insertInto('asset_ocr')
+          .values(ocr.map((box) => ({ ...omit(box, ['id', 'updatedAt', 'updateId']), assetId: asset.id })))
+          .execute();
+      }
+
+      await tx
+        .insertInto('ocr_search')
+        .columns(['assetId', 'text'])
+        .expression((eb) =>
+          eb
+            .selectFrom('ocr_search')
+            .select([asUuid(asset.id).as('assetId'), 'text'])
+            .where('assetId', '=', sourceId),
+        )
+        .execute();
+
+      const faces = await tx
+        .selectFrom('asset_face')
+        .select([
+          'id',
+          'personGroupId',
+          'imageWidth',
+          'imageHeight',
+          'boundingBoxX1',
+          'boundingBoxY1',
+          'boundingBoxX2',
+          'boundingBoxY2',
+          'sourceType',
+          'isVisible',
+        ])
+        .where('assetId', '=', sourceId)
+        .where('deletedAt', 'is', null)
+        .execute();
+      for (const { id: sourceFaceId, ...face } of faces) {
+        const { id: faceId } = await tx
+          .insertInto('asset_face')
+          .values({ ...face, assetId: asset.id })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await tx
+          .insertInto('face_search')
+          .columns(['faceId', 'embedding'])
+          .expression((eb) =>
+            eb
+              .selectFrom('face_search')
+              .select([asUuid(faceId).as('faceId'), 'embedding'])
+              .where('faceId', '=', sourceFaceId),
+          )
+          .execute();
+      }
+
+      for (const table of ['asset_video', 'asset_audio', 'asset_keyframe'] as const) {
+        const rows = await tx.selectFrom(table).selectAll().where('assetId', '=', sourceId).execute();
+        if (rows.length > 0) {
+          await tx
+            .insertInto(table)
+            .values(rows.map((row) => ({ ...row, assetId: asset.id })) as never)
+            .execute();
+        }
+      }
+
+      if (files.length > 0) {
+        await tx
+          .insertInto('asset_file')
+          .values(files.map((file) => ({ ...file, assetId: asset.id })))
+          .execute();
+      }
+    });
+  }
+
   getByLibraryIdAndOriginalPath(libraryId: string, originalPath: string) {
     return this.db
       .selectFrom('asset')

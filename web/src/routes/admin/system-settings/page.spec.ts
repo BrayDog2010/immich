@@ -1,6 +1,7 @@
 import { Route } from '#lib/route.ts';
+import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
-import { ConfigSource } from '@immich/sdk';
+import { ConfigSource, FamilyRenameStyle, ManualJobName } from '@immich/sdk';
 import { describe, expect } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import Page from './+page.svelte';
@@ -416,5 +417,75 @@ describe('apprise notification settings', () => {
     expect(api.updateAdminConfig).toHaveBeenCalledWith({
       body: expect.objectContaining({ notifications: { smtp, apprise: { ...apprise, timeout: 30 } } }),
     });
+  });
+});
+
+describe('family settings', () => {
+  test('blocks a person from the family folder', async ({ data, router, render, settle, api, app }) => {
+    const dad = factory.user({ name: 'Dad', email: 'dad@example.com', isAdmin: false });
+    data.addUsers(dad);
+    await router.goto(Route.systemSettings());
+    await render(Page, load);
+    await app.admin.settings.open('admin.family_settings');
+
+    await page.getByLabelText('Dad (dad@example.com)').click();
+    await page.getByRole('button', { name: 'save' }).click();
+    await settle();
+
+    expect(api.updateAdminConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({ family: expect.objectContaining({ excludedUserIds: [dad.id] }) }),
+      }),
+    );
+  });
+
+  test('saves the rename style', async ({ router, render, settle, api, app }) => {
+    await router.goto(Route.systemSettings());
+    await render(Page, load);
+    await app.admin.settings.open('admin.family_settings');
+
+    await page.getByRole('button', { name: 'family_rename_style', exact: true }).click();
+    await page.getByRole('option', { name: 'family_rename_style_time' }).click();
+    await page.getByRole('button', { name: 'save' }).click();
+    await settle();
+
+    expect(api.updateAdminConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({ family: expect.objectContaining({ renameStyle: FamilyRenameStyle.Time }) }),
+      }),
+    );
+  });
+
+  test('does not offer to block the Family account', async ({ data, router, render, app }) => {
+    const familyAccount = factory.user({ name: 'Family', email: 'family@immich.invalid', isAdmin: false });
+    data.addUsers(familyAccount);
+    Object.assign(data.familyStatus, { accountId: familyAccount.id });
+    await router.goto(Route.systemSettings());
+    await render(Page, load);
+    await app.admin.settings.open('admin.family_settings');
+
+    await expect.element(page.getByLabelText('family_blocked_people')).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText('Family (family@immich.invalid)')).not.toBeInTheDocument();
+  });
+
+  test('shows the last sync and starts a sync', async ({ data, router, render, settle, api, app }) => {
+    data.adminConfig.family.enabled = true;
+    Object.assign(data.familyStatus, {
+      enabled: true,
+      lastSyncAt: '2024-01-01T00:00:00.000Z',
+      nextSyncAt: '2024-01-31T00:00:00.000Z',
+      error: 'The family folder /family does not exist',
+    });
+    await router.goto(Route.systemSettings());
+    await render(Page, load);
+    await app.admin.settings.open('admin.family_settings');
+
+    await expect.element(page.getByText('family_next_sync')).toBeVisible();
+    await expect.element(page.getByText('The family folder /family does not exist')).toBeVisible();
+
+    await page.getByRole('button', { name: 'family_sync_now' }).click();
+    await settle();
+
+    expect(api.createJob).toHaveBeenCalledWith(expect.objectContaining({ body: { name: ManualJobName.FamilySync } }));
   });
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import AdminPageLayout from '#lib/components/layouts/AdminPageLayout.svelte';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
+  import { getFamilyStatusQuery } from '#lib/queries/family.query.ts';
   import { searchUsersAdminQuery } from '#lib/queries/user-admin.query.ts';
   import { Route } from '#lib/route.ts';
   import { getUserAdminActions, getUserAdminsActions } from '#lib/services/user-admin.service.ts';
@@ -34,7 +35,8 @@
   let { children, data }: Props = $props();
 
   const query = createPreloadedQuery(() => searchUsersAdminQuery({ withDeleted: true }));
-  const users = $derived(query.data);
+  const familyQuery = createPreloadedQuery(getFamilyStatusQuery);
+  const users = $derived(query.data.filter(({ id }) => id !== familyQuery.data.accountId));
 
   const { Create } = $derived(getUserAdminsActions($t));
 

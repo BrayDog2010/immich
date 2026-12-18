@@ -30,6 +30,7 @@ export const newAccessRepositoryMock = (): IAccessRepositoryMock => {
       checkOwnerAccess: vitest.fn().mockResolvedValue(new Set()),
       checkAlbumAccess: vitest.fn().mockResolvedValue(new Set()),
       checkPartnerAccess: vitest.fn().mockResolvedValue(new Set()),
+      checkFamilyAccess: vitest.fn().mockResolvedValue(new Set()),
       checkSharedLinkAccess: vitest.fn().mockResolvedValue(new Set()),
     },
 
@@ -82,6 +83,7 @@ export const newAccessRepositoryMock = (): IAccessRepositoryMock => {
 
     timeline: {
       checkPartnerAccess: vitest.fn().mockResolvedValue(new Set()),
+      checkFamilyAccess: vitest.fn().mockResolvedValue(new Set()),
     },
 
     tag: {

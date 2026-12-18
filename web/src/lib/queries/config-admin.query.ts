@@ -94,6 +94,7 @@ export const updateAdminConfigMutation = () =>
         queryClient.invalidateQueries({ queryKey: QueryKeys.adminConfigFields() }),
         queryClient.invalidateQueries({ queryKey: QueryKeys.userConfig() }),
         queryClient.invalidateQueries({ queryKey: QueryKeys.publicConfig() }),
+        queryClient.invalidateQueries({ queryKey: QueryKeys.family() }),
         featureFlagsManager.init(),
       ]);
     },
